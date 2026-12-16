@@ -49,11 +49,18 @@ data class JavRun(
     val vpnActive: Boolean,
     val timeMs: Long
 ) {
-    /** Fastest answered first; no-answer rows sink to the bottom. */
+    /** Usable answers first (fastest first), then blocked/verify rows,
+     *  then no-answer rows. A blocked site must never outrank a working one
+     *  just because its verify page answered quickly. */
     val ranked: List<JavResult>
         get() = results.sortedWith(
-            compareBy<JavResult> { if (it.answered) 0 else 1 }
-                .thenBy { it.ttfbMs ?: Double.MAX_VALUE }
+            compareBy<JavResult> {
+                when {
+                    it.answered && !it.blocked -> 0
+                    it.answered -> 1
+                    else -> 2
+                }
+            }.thenBy { it.ttfbMs ?: Double.MAX_VALUE }
         )
 
     val fastest: JavResult? get() = ranked.firstOrNull { it.answered && !it.blocked }
@@ -84,7 +91,7 @@ object JavCheck {
         JavTarget("JavHD", "javhd.today", false),
         JavTarget("JavSeen", "javseen.tv", false),
         JavTarget("nJAV", "www.njav.com", false),
-        JavTarget("TV server", "turbovidhls.com", true),
+        JavTarget("TV server", "emturbovid.com", true),
         JavTarget("FST server", "fc2stream.tv", true),
         JavTarget("ST server", "streamtape.com", true),
         JavTarget("VOE server", "voe.sx", true)

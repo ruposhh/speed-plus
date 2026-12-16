@@ -459,11 +459,16 @@ private fun JavSection(
     )
     Text(
         text = if (vpnActive) {
-            "VPN is ON right now, so this run goes through the VPN. " +
-                "Run it again with VPN off and compare — that tells you the truth."
+            "VPN is ON right now — good, keep it that way for JAV. " +
+                "Your ISP cannot see which sites you knock on or watch. " +
+                "Yes, the VPN route is slower; that is the price of hiding, " +
+                "and we make the tunnel itself faster instead of dropping it."
         } else {
-            "VPN is OFF right now, so this run goes direct. " +
-                "Run it again with 1.1.1.1 on and compare — that tells you the truth."
+            "VPN is OFF right now. Careful: even this little knock shows " +
+                "your ISP which JAV sites you are touching, and watching " +
+                "without VPN shows them everything. Turn 1.1.1.1 on first, " +
+                "then knock. Direct is faster, but it is not private — " +
+                "HTTPS and Private DNS do not hide the site name from your ISP."
         },
         style = MaterialTheme.typography.bodySmall,
         color = SpColors.Warn
@@ -491,7 +496,10 @@ private fun JavSection(
         val fastest = run.fastest
         Panel {
             Text(
-                text = if (fastest != null) {
+                text = if (fastest != null && fastest.blocked) {
+                    "Everyone who answered wants a browser verify. " +
+                        "No clean winner this run."
+                } else if (fastest != null) {
                     "Fastest right now: " + fastest.target.name + " — first byte in " +
                         fmt0(fastest.ttfbMs ?: 0.0) + " ms"
                 } else {
