@@ -1,5 +1,21 @@
 package com.speedplus.app.ui.settings
 
+import okhttp3.Request
+import okhttp3.OkHttpClient
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import com.speedplus.app.core.network.Endpoints
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.OutlinedTextField
+import com.speedplus.app.ui.theme.ThemeColors
+import com.speedplus.app.ui.theme.AppPrefs
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -24,7 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +98,46 @@ private fun MainSettings(
             color = SpColors.TextPrimary
         )
 
+        Panel("Language") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(false to "English", true to "বাংলা").forEach { (bn, name) ->
+                    OutlinedButton(
+                        onClick = { AppPrefs.setLanguage(bn) },
+                        shape = CutCornerShape(12.dp)
+                    ) {
+                        Text(if (AppPrefs.bangla == bn) "✓ $name" else name)
+                    }
+                }
+            }
+        }
+
+        Panel("Theme color") {
+            ThemeColors.chunked(5).forEachIndexed { row, colors ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    colors.forEachIndexed { col, color ->
+                        val index = row * 5 + col
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clickable { AppPrefs.setTheme(index) }
+                                .border(
+                                    2.dp,
+                                    if (AppPrefs.themeIndex == index) Color.White else Color.Transparent,
+                                    CutCornerShape(10.dp)
+                                )
+                                .padding(6.dp)
+                                .background(color, CutCornerShape(7.dp))
+                        )
+                    }
+                }
+            }
+        }
+
+        ServerPanel()
+
         Panel("History") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -110,7 +166,7 @@ private fun MainSettings(
             }
             OutlinedButton(
                 onClick = onOpenHistory,
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("View history") }
         }
@@ -130,7 +186,7 @@ private fun MainSettings(
                         // Nothing to open on this phone.
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Open network settings") }
         }
@@ -154,7 +210,7 @@ private fun MainSettings(
                         // No browser installed.
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Official Cloudflare WARP page") }
         }
@@ -236,7 +292,7 @@ private fun HistoryView(
             item {
                 OutlinedButton(
                     onClick = { confirm = true },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -254,7 +310,8 @@ private fun RecordRow(r: HistoryRecord) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -273,11 +330,50 @@ private fun Panel(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = SpColors.TextPrimary)
         content()
     }
+}
+
+@Composable
+private fun ServerPanel() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf(Endpoints.custom) }
+    var status by remember { mutableStateOf("") }
+
+    Panel("Test server") {
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it; status = "" },
+            placeholder = { Text("Blank = Cloudflare") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            shape = CutCornerShape(12.dp),
+            onClick = {
+                val clean = url.trim().trimEnd('/')
+                scope.launch {
+                    val ok = clean.isEmpty() ||
+                        (clean.startsWith("https://") && serverHealthy(clean))
+                    if (ok) Endpoints.save(context, clean)
+                    status = if (ok) "Saved." else "Server did not answer. Not saved."
+                }
+            }
+        ) { Text("Save") }
+        if (status.isNotEmpty()) Text(status, color = SpColors.TextSecondary)
+    }
+}
+
+private suspend fun serverHealthy(base: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        OkHttpClient().newCall(Request.Builder().url("$base/health").build())
+            .execute().use { it.isSuccessful }
+    }.getOrDefault(false)
 }

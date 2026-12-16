@@ -1,5 +1,7 @@
 package com.speedplus.app.ui.optimize
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
@@ -23,7 +25,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -123,7 +125,7 @@ fun OptimizeScreen(
                 Note(state.message, SpColors.Warn)
                 OutlinedButton(
                     onClick = viewModel::reset,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Try again") }
             }
@@ -184,7 +186,7 @@ private fun IdleBlock(canStart: Boolean, onStart: () -> Unit, onStartNoSpeed: ()
     Button(
         onClick = onStart,
         enabled = canStart,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(12.dp),
         colors = accentButton(),
         modifier = Modifier
             .fillMaxWidth()
@@ -193,7 +195,7 @@ private fun IdleBlock(canStart: Boolean, onStart: () -> Unit, onStartNoSpeed: ()
     OutlinedButton(
         onClick = onStartNoSpeed,
         enabled = canStart,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("Start without speed test (small data use)") }
     Text(
@@ -232,7 +234,7 @@ private fun MeasuringBlock(state: OptUiState.Measuring, onCancel: () -> Unit) {
     }
     OutlinedButton(
         onClick = onCancel,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("Cancel") }
 }
@@ -328,7 +330,7 @@ private fun AdviceBlock(advice: DnsAdvice, onVerify: () -> Unit, onDone: () -> U
             )
             OutlinedButton(
                 onClick = { clipboard.setText(AnnotatedString(host)) },
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Copy hostname") }
             OutlinedButton(
@@ -339,13 +341,13 @@ private fun AdviceBlock(advice: DnsAdvice, onVerify: () -> Unit, onDone: () -> U
                         // Some devices hide this screen; the steps above still apply.
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Open network settings") }
         }
         Button(
             onClick = onVerify,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             colors = accentButton(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -358,7 +360,7 @@ private fun AdviceBlock(advice: DnsAdvice, onVerify: () -> Unit, onDone: () -> U
     } else {
         Button(
             onClick = onDone,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             colors = accentButton(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,7 +453,7 @@ private fun ComparedBlock(state: OptUiState.Compared, onAgain: () -> Unit, onDon
 
     Button(
         onClick = onDone,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(12.dp),
         colors = accentButton(),
         modifier = Modifier
             .fillMaxWidth()
@@ -459,7 +461,7 @@ private fun ComparedBlock(state: OptUiState.Compared, onAgain: () -> Unit, onDon
     ) { Text("Done", style = MaterialTheme.typography.titleMedium) }
     OutlinedButton(
         onClick = onAgain,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("Start over") }
 }
@@ -575,7 +577,8 @@ private fun Card(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

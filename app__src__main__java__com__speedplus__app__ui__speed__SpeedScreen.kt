@@ -1,5 +1,7 @@
 package com.speedplus.app.ui.speed
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -113,7 +115,7 @@ fun SpeedScreen(
                     OutlinedButton(
                         onClick = { viewModel.selectPreset(p) },
                         enabled = !running,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = if (selected) SpColors.SurfaceHigh else Color.Transparent,
                             contentColor = if (selected) SpColors.Accent else SpColors.TextSecondary
@@ -145,7 +147,7 @@ fun SpeedScreen(
             if (running) {
                 OutlinedButton(
                     onClick = viewModel::cancel,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
@@ -158,7 +160,7 @@ fun SpeedScreen(
                         if (costly) confirm = true else viewModel.start()
                     },
                     enabled = snapshot?.connected == true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpColors.Accent,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -199,7 +201,8 @@ private fun LivePanel(progress: SpeedProgress, preset: SpeedPreset) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -236,7 +239,8 @@ private fun ResultPanel(r: SpeedResult) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SpColors.Surface, RoundedCornerShape(16.dp))
+                .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -265,7 +269,8 @@ private fun SpeedBlock(title: String, w: SpeedWindow?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

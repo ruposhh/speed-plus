@@ -1,5 +1,7 @@
 package com.speedplus.app.ui.dns
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
@@ -20,7 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +101,7 @@ fun DnsScreen(
             if (running) {
                 OutlinedButton(
                     onClick = viewModel::cancel,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
@@ -110,7 +112,7 @@ fun DnsScreen(
                 Button(
                     onClick = viewModel::start,
                     enabled = snapshot?.connected == true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CutCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpColors.Accent,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -146,7 +148,8 @@ private fun CurrentDnsPanel(snapshot: NetworkSnapshot?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -198,7 +201,8 @@ private fun AdviceCard(advice: DnsAdvice) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -235,7 +239,7 @@ private fun AdviceCard(advice: DnsAdvice) {
                         // Some devices do not expose this screen; the steps above still apply.
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Open network settings")

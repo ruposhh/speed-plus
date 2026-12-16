@@ -1,5 +1,7 @@
 package com.speedplus.app.ui.modes
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -244,7 +246,7 @@ private fun GamingSection(
     if (g.running) {
         OutlinedButton(
             onClick = onStop,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
@@ -253,7 +255,7 @@ private fun GamingSection(
         Button(
             onClick = onStart,
             enabled = canStart,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             colors = accentButton(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -373,7 +375,7 @@ private fun StreamingSection(
     if (state is StreamUi.Running) {
         OutlinedButton(
             onClick = onCancel,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
@@ -382,7 +384,7 @@ private fun StreamingSection(
         Button(
             onClick = onStart,
             enabled = canStart,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             colors = accentButton(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -414,7 +416,7 @@ private fun Choice(
         Button(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             colors = accentButton(),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier
@@ -423,7 +425,7 @@ private fun Choice(
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier
         ) { Text(label) }
@@ -435,7 +437,8 @@ private fun Panel(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

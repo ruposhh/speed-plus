@@ -65,7 +65,7 @@ class LivePinger(private val url: String = PING_URL) {
     }
 
     companion object {
-        const val PING_URL = "https://cp.cloudflare.com/generate_204"
+        val PING_URL: String get() = com.speedplus.app.core.network.Endpoints.ping
     }
 }
 
@@ -202,7 +202,7 @@ class StreamTester(
     }
 
     companion object {
-        const val DOWN_URL = "https://speed.cloudflare.com/__down"
+        val DOWN_URL: String get() = com.speedplus.app.core.network.Endpoints.down
         private const val STREAMS = 2
         private const val CHUNK = 10_000_000L
         private const val SAMPLE_MS = 250L

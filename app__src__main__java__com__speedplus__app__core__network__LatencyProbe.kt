@@ -109,7 +109,7 @@ class LatencyProbe(
 
     companion object {
         // Cloudflare's connectivity-check endpoint: tiny, answers 204 with no body.
-        const val DEFAULT_URL = "https://cp.cloudflare.com/generate_204"
+        val DEFAULT_URL: String get() = com.speedplus.app.core.network.Endpoints.ping
     }
 }
 

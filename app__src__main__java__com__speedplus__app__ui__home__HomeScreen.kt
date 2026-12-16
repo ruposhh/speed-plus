@@ -1,5 +1,10 @@
 package com.speedplus.app.ui.home
 
+import com.speedplus.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,10 +69,10 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(28.dp)
     ) {
         Column {
-            Text(
-                text = "Speed Plus",
-                style = MaterialTheme.typography.headlineMedium,
-                color = SpColors.TextPrimary
+            Image(
+                painter = painterResource(R.drawable.sp_wordmark),
+                contentDescription = "Speed Plus",
+                modifier = Modifier.height(36.dp)
             )
             Spacer(Modifier.height(8.dp))
             StatusHeader(
@@ -121,7 +126,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .background(SpColors.Surface, RoundedCornerShape(16.dp)),
+                .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -139,7 +145,7 @@ fun HomeScreen(
         ) {
             Button(
                 onClick = onOptimize,
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SpColors.Accent,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -230,7 +236,7 @@ private fun MeasureBlock(
         if (state is LatencyUiState.Running) {
             OutlinedButton(
                 onClick = onCancel,
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Measuring... tap to cancel")
@@ -239,7 +245,7 @@ private fun MeasureBlock(
             OutlinedButton(
                 onClick = onStart,
                 enabled = canStart,
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Measure latency")
@@ -307,7 +313,8 @@ private fun DetailsPanel(snapshot: NetworkSnapshot?, result: LatencyResult?) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .background(SpColors.Surface, RoundedCornerShape(16.dp))
+            .background(SpColors.Surface, CutCornerShape(12.dp))
+            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

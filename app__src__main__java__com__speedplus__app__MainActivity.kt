@@ -1,5 +1,20 @@
 package com.speedplus.app
 
+import kotlinx.coroutines.delay
+import com.speedplus.app.ui.theme.AppPrefs
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,7 +33,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.speedplus.app.ui.i18n.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +63,8 @@ private val tabs = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppPrefs.load(this)
+        com.speedplus.app.core.network.Endpoints.load(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -56,7 +73,28 @@ class MainActivity : ComponentActivity() {
             SpeedPlusTheme {
                 var selected by rememberSaveable { mutableIntStateOf(0) }
                 var showOptimize by rememberSaveable { mutableStateOf(false) }
-                Scaffold(
+                var intro by rememberSaveable { mutableStateOf(true) }
+                if (intro) {
+                    val fade = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) {
+                        fade.animateTo(1f, tween(600))
+                        delay(800)
+                        intro = false
+                    }
+                    Box(
+                        Modifier.fillMaxSize().background(SpColors.Background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.sp_wordmark),
+                            contentDescription = "Speed Plus",
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .alpha(fade.value)
+                                .scale(0.85f + 0.15f * fade.value)
+                        )
+                    }
+                } else Scaffold(
                     containerColor = SpColors.Background,
                     bottomBar = {
                         if (!showOptimize) NavigationBar(containerColor = SpColors.Surface) {

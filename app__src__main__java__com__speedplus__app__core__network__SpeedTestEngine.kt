@@ -391,9 +391,9 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
 
     companion object {
         // Cloudflare's public speed-test and connectivity-check endpoints.
-        const val DOWN_URL = "https://speed.cloudflare.com/__down"
-        const val UP_URL = "https://speed.cloudflare.com/__up"
-        const val PING_URL = "https://cp.cloudflare.com/generate_204"
+        val DOWN_URL: String get() = com.speedplus.app.core.network.Endpoints.down
+        val UP_URL: String get() = com.speedplus.app.core.network.Endpoints.up
+        val PING_URL: String get() = com.speedplus.app.core.network.Endpoints.ping
 
         private const val DOWN_STREAMS = 4
         private const val UP_STREAMS = 3
