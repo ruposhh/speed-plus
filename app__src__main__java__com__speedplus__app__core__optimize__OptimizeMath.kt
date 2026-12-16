@@ -21,7 +21,9 @@ data class Metrics(
     val downloadMbps: Double?,
     val uploadMbps: Double?,
     val bloatMs: Double?,
-    val dnsMs: Double?
+    val dnsMs: Double?,
+    /** Which download server really sent the data, if speed was tested. */
+    val downloadServer: String? = null
 )
 
 enum class Verdict { BETTER, SAME, WORSE, UNKNOWN }
@@ -96,7 +98,8 @@ object OptimizeMath {
         downloadMbps = speed?.download?.mbps,
         uploadMbps = speed?.upload?.mbps,
         bloatMs = speed?.bloatMs,
-        dnsMs = currentDnsMs(rows, network.privateDnsActive, network.privateDnsHost)
+        dnsMs = currentDnsMs(rows, network.privateDnsActive, network.privateDnsHost),
+        downloadServer = speed?.downloadServer
     )
 
     private fun change(

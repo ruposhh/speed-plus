@@ -54,7 +54,12 @@ sealed interface StreamUi {
     ) : StreamUi
 
     /** [slices] are the one-second speeds in Mbps after the warm-up. */
-    data class Done(val slices: List<Double>, val usedBytes: Long) : StreamUi
+    data class Done(
+        val slices: List<Double>,
+        val usedBytes: Long,
+        /** Which download server really sent the data. */
+        val server: String = "Cloudflare"
+    ) : StreamUi
 
     data class Error(val message: String) : StreamUi
 }
@@ -261,7 +266,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val slices = StreamMath.slices(run.samples)
-                _stream.value = StreamUi.Done(slices, run.usedBytes)
+                _stream.value = StreamUi.Done(slices, run.usedBytes, run.server)
                 val chosen = _target.value
                 val st = StreamMath.stats(slices, chosen)
                 if (st != null) {

@@ -3,6 +3,7 @@ package com.speedplus.app.core.network
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -44,7 +45,9 @@ data class SpeedResult(
     val uploadLoaded: LatencyStats?,
     val bloatMs: Double?,
     val bloat: Bufferbloat?,
-    val usedBytes: Long
+    val usedBytes: Long,
+    /** Which download server really sent the data, e.g. "Cloudflare" or "OVH". */
+    val downloadServer: String = "Cloudflare"
 )
 
 /** An error whose message is meant to be shown to the person as it is. */
@@ -54,7 +57,9 @@ class SpeedTestException(message: String) : Exception(message)
  * A real speed test over HTTPS:
  *  1. Idle latency: small requests on a quiet line.
  *  2. Download: several parallel HTTP/1.1 connections (so they are separate TCP
- *     connections) pull fresh, never-cached data from Cloudflare's speed server.
+ *     connections) pull fresh, never-cached data. Cloudflare is tried first;
+ *     if it sends no data on this network, a fallback server is used instead
+ *     (see DownloadSources) and the result names the server that answered.
  *     The first second is ignored (warm-up) and the rest is averaged.
  *  3. Upload: the same, pushing random bytes.
  *  While 2 and 3 run, small requests on a separate connection measure
@@ -118,6 +123,17 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
                     )
                 }
 
+                // Prove a download server really sends data before the timed
+                // phase, so a blocked primary falls back instead of failing.
+                val job = currentCoroutineContext()[Job]
+                val chosen = DownloadSources.choose(downBudget) { job?.isActive != true }
+                currentCoroutineContext().ensureActive()
+                val plan = chosen ?: throw SpeedTestException(
+                    "No download test server sent data. Tried " +
+                        DownloadSources.list().joinToString(", ") { it.name } +
+                        ". They may be blocked on this network."
+                )
+
                 val down = transferPhase(
                     stage = SpeedStage.DOWNLOAD,
                     seconds = preset.downloadSeconds,
@@ -127,11 +143,12 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
                     downloadMbps = null,
                     onProgress = onProgress
                 ) { phase, total, misses ->
-                    downloadLoop(transfer, phase, total, misses)
+                    downloadLoop(transfer, phase, total, misses, plan)
                 }
                 if (down.bytes <= 0L) {
                     throw SpeedTestException(
-                        "The download test server sent no data. It may be blocked on this network."
+                        "The download test servers stopped sending data. Tried " +
+                            plan.allNames() + ". They may be blocked on this network."
                     )
                 }
 
@@ -160,7 +177,8 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
                     uploadLoaded = up.loaded,
                     bloatMs = bloat,
                     bloat = bloat?.let { SpeedMath.bloatGrade(it) },
-                    usedBytes = downBudget.usedBytes + upBudget.usedBytes
+                    usedBytes = downBudget.usedBytes + upBudget.usedBytes,
+                    downloadServer = plan.usedNames()
                 )
             } finally {
                 transfer.connectionPool.evictAll()
@@ -294,39 +312,47 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
         client: OkHttpClient,
         phase: Phase,
         total: AtomicLong,
-        failures: AtomicInteger
+        failures: AtomicInteger,
+        plan: DownloadPlan
     ) {
         val buf = ByteArray(64 * 1024)
         var misses = 0
+        var first = true
         while (!phase.stop.get() && !downBudget.isExhausted() && misses < 3) {
-            val size = downBudget.nextChunk(DOWN_CHUNK)
+            // Gentle start: a small first piece, then full-size pieces, so a
+            // server that throttles big requests is not hammered at once.
+            val want = if (first) FIRST_CHUNK else DOWN_CHUNK
+            first = false
+            val size = downBudget.nextChunk(want)
             if (size <= 0L) return
-            // A random number in the address makes sure no cache can answer it.
-            val url = DOWN_URL + "?bytes=" + size + "&r=" + Random.nextLong(Long.MAX_VALUE)
-            val request = Request.Builder()
-                .url(url)
-                .header("Cache-Control", "no-cache")
-                .build()
-            val call = client.newCall(request)
+            val (sourceIndex, source) = plan.current()
+            val call = client.newCall(DownloadSources.request(source, size))
             track(phase, call)
+            var got = 0L
             try {
                 call.execute().use { resp ->
                     val stream = resp.body?.byteStream()
-                    if (!resp.isSuccessful || stream == null) {
-                        misses++
-                    } else {
+                    if (resp.isSuccessful && stream != null) {
                         while (!phase.stop.get() && !downBudget.isExhausted()) {
                             val n = stream.read(buf)
                             if (n < 0) break
+                            got += n.toLong()
                             total.addAndGet(n.toLong())
                             downBudget.consume(n.toLong())
                         }
                     }
                 }
             } catch (e: IOException) {
-                if (!phase.stop.get()) misses++
+                // Counted below, together with the empty-answer case.
             } finally {
                 phase.calls.remove(call)
+            }
+            plan.record(sourceIndex, got)
+            if (got <= 0L && !phase.stop.get() && !downBudget.isExhausted()) {
+                // No data from this server (an empty success counts too):
+                // move everyone to the next server and try again there.
+                misses++
+                plan.advanceFrom(sourceIndex)
             }
         }
         if (misses >= 3) failures.incrementAndGet()
@@ -391,13 +417,14 @@ class SpeedTestEngine(private val preset: SpeedPreset) {
 
     companion object {
         // Cloudflare's public speed-test and connectivity-check endpoints.
-        val DOWN_URL: String get() = com.speedplus.app.core.network.Endpoints.down
+        // Download servers (primary + fallbacks) live in DownloadSources.
         val UP_URL: String get() = com.speedplus.app.core.network.Endpoints.up
         val PING_URL: String get() = com.speedplus.app.core.network.Endpoints.ping
 
         private const val DOWN_STREAMS = 4
         private const val UP_STREAMS = 3
         private const val DOWN_CHUNK = 10_000_000L
+        private const val FIRST_CHUNK = 1_000_000L
         private const val UP_CHUNK = 2_000_000L
         private const val SAMPLE_MS = 250L
         private const val WARMUP_NS = 1_000_000_000L

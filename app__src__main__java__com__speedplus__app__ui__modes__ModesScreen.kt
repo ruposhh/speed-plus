@@ -364,6 +364,7 @@ private fun StreamingSection(
                     )
                 }
                 Line("Data used", fmtMb(state.usedBytes))
+                Line("Download server", state.server)
             }
         }
 

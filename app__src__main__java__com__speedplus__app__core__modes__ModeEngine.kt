@@ -2,9 +2,14 @@ package com.speedplus.app.core.modes
 
 import com.speedplus.app.core.network.ByteSample
 import com.speedplus.app.core.network.DataBudget
+import com.speedplus.app.core.network.DownloadPlan
+import com.speedplus.app.core.network.DownloadSources
 import com.speedplus.app.core.network.SpeedMath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,7 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.random.Random
 
 /** An error whose message is meant to be shown to the person as it is. */
 class StreamTestException(message: String) : Exception(message)
@@ -84,11 +88,18 @@ private suspend fun Call.awaitResp(): Response =
         })
     }
 
-data class StreamRun(val samples: List<ByteSample>, val usedBytes: Long)
+data class StreamRun(
+    val samples: List<ByteSample>,
+    val usedBytes: Long,
+    /** Which download server really sent the data, e.g. "Cloudflare" or "OVH". */
+    val server: String = "Cloudflare"
+)
 
 /**
- * Pulls fresh, never-cached data from Cloudflare's speed server over two
- * HTTP/1.1 connections for a short time and records the bytes every 250 ms.
+ * Pulls fresh, never-cached data over two HTTP/1.1 connections for a short
+ * time and records the bytes every 250 ms. Cloudflare is tried first; if it
+ * sends no data on this network, a fallback server is used instead (see
+ * DownloadSources) and the result names the server that answered.
  * The one-second readings come from StreamMath.slices. The download stops at
  * the time limit or at the data limit, whichever comes first.
  */
@@ -109,6 +120,16 @@ class StreamTester(
             .retryOnConnectionFailure(false)
             .build()
         val budget = DataBudget(maxBytes)
+        // Prove a download server really sends data before the timed run,
+        // so a blocked primary falls back instead of failing.
+        val job = currentCoroutineContext()[Job]
+        val chosen = DownloadSources.choose(budget) { job?.isActive != true }
+        currentCoroutineContext().ensureActive()
+        val plan = chosen ?: throw StreamTestException(
+            "No download test server sent data. Tried " +
+                DownloadSources.list().joinToString(", ") { it.name } +
+                ". They may be blocked on this network."
+        )
         val total = AtomicLong(0L)
         val stop = AtomicBoolean(false)
         val calls = ConcurrentLinkedQueue<Call>()
@@ -117,7 +138,7 @@ class StreamTester(
         try {
             coroutineScope {
                 val workers = List(STREAMS) {
-                    launch(Dispatchers.IO) { download(client, stop, calls, budget, total) }
+                    launch(Dispatchers.IO) { download(client, stop, calls, budget, total, plan) }
                 }
                 val startNs = System.nanoTime()
                 samples.add(ByteSample(0L, 0L))
@@ -142,10 +163,11 @@ class StreamTester(
 
         if (total.get() <= 0L) {
             throw StreamTestException(
-                "The test server sent no data. It may be blocked on this network."
+                "The download test servers stopped sending data. Tried " +
+                    plan.allNames() + ". They may be blocked on this network."
             )
         }
-        StreamRun(samples.toList(), budget.usedBytes)
+        StreamRun(samples.toList(), budget.usedBytes, plan.usedNames())
     }
 
     /** Speed over roughly the last second, for the live number. */
@@ -164,48 +186,56 @@ class StreamTester(
         stop: AtomicBoolean,
         calls: ConcurrentLinkedQueue<Call>,
         budget: DataBudget,
-        total: AtomicLong
+        total: AtomicLong,
+        plan: DownloadPlan
     ) {
         val buf = ByteArray(64 * 1024)
         var misses = 0
+        var first = true
         while (!stop.get() && !budget.isExhausted() && misses < 3) {
-            val size = budget.nextChunk(CHUNK)
+            // Gentle start: a small first piece, then full-size pieces, so a
+            // server that throttles big requests is not hammered at once.
+            val want = if (first) FIRST_CHUNK else CHUNK
+            first = false
+            val size = budget.nextChunk(want)
             if (size <= 0L) return
-            // A random number in the address makes sure no cache can answer it.
-            val url = DOWN_URL + "?bytes=" + size + "&r=" + Random.nextLong(Long.MAX_VALUE)
-            val request = Request.Builder()
-                .url(url)
-                .header("Cache-Control", "no-cache")
-                .build()
-            val call = client.newCall(request)
+            val (sourceIndex, source) = plan.current()
+            val call = client.newCall(DownloadSources.request(source, size))
             calls.add(call)
             if (stop.get()) call.cancel()
+            var got = 0L
             try {
                 call.execute().use { resp ->
                     val stream = resp.body?.byteStream()
-                    if (!resp.isSuccessful || stream == null) {
-                        misses++
-                    } else {
+                    if (resp.isSuccessful && stream != null) {
                         while (!stop.get() && !budget.isExhausted()) {
                             val n = stream.read(buf)
                             if (n < 0) break
+                            got += n.toLong()
                             total.addAndGet(n.toLong())
                             budget.consume(n.toLong())
                         }
                     }
                 }
             } catch (e: IOException) {
-                if (!stop.get()) misses++
+                // Counted below, together with the empty-answer case.
             } finally {
                 calls.remove(call)
+            }
+            plan.record(sourceIndex, got)
+            if (got <= 0L && !stop.get() && !budget.isExhausted()) {
+                // No data from this server (an empty success counts too):
+                // move everyone to the next server and try again there.
+                misses++
+                plan.advanceFrom(sourceIndex)
             }
         }
     }
 
     companion object {
-        val DOWN_URL: String get() = com.speedplus.app.core.network.Endpoints.down
         private const val STREAMS = 2
         private const val CHUNK = 10_000_000L
+        private const val FIRST_CHUNK = 1_000_000L
         private const val SAMPLE_MS = 250L
     }
 }

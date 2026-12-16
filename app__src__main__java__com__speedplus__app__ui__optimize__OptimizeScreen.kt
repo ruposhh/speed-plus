@@ -512,6 +512,7 @@ private fun MetricsLines(m: Metrics) {
     Line("Failed requests", fmt(m.failurePct, 0) + "%")
     Line("DNS lookup", m.dnsMs?.let { fmt(it, 0) + " ms" } ?: "n/a")
     Line("Download", m.downloadMbps?.let { fmt(it, 1) + " Mbps" } ?: "not tested")
+    Line("Download server", m.downloadServer ?: "not tested")
     Line("Upload", m.uploadMbps?.let { fmt(it, 1) + " Mbps" } ?: "not tested")
     Line("Extra delay under load", m.bloatMs?.let { fmt(it, 0) + " ms" } ?: "not tested")
     Text(

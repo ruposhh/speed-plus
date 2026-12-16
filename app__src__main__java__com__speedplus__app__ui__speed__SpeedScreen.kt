@@ -179,7 +179,13 @@ fun SpeedScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Tested against Cloudflare's servers using several connections at once. " +
+                text = (if (state is SpeedUiState.Done) {
+                    "Download tested against " + state.result.downloadServer +
+                        " using several connections at once. "
+                } else {
+                    "Tested against Cloudflare's servers using several connections at once. " +
+                        "If Cloudflare sends no data on this network, a fallback server is used. "
+                }) +
                     "A real app or video server can be slower or faster, and results change " +
                     "from run to run, so test a few times.",
                 style = MaterialTheme.typography.bodySmall,
