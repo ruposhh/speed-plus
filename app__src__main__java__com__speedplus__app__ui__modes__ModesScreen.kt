@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.speedplus.app.core.modes.BufferRisk
+import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.GamingProfiles
 import com.speedplus.app.core.modes.Readiness
 import com.speedplus.app.core.modes.StreamMath
@@ -59,6 +60,7 @@ fun ModesScreen(
 ) {
     val gaming = viewModel.gaming.collectAsStateWithLifecycle().value
     val stream = viewModel.stream.collectAsStateWithLifecycle().value
+    val jav = viewModel.jav.collectAsStateWithLifecycle().value
     val target = viewModel.target.collectAsStateWithLifecycle().value
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -73,6 +75,8 @@ fun ModesScreen(
         (snapshot.metered || snapshot.transport == Transport.CELLULAR)
     val gamingRunning = gaming.running
     val streamRunning = stream is StreamUi.Running
+    val javRunning = jav.running
+    val anyRunning = gamingRunning || streamRunning || javRunning
 
     if (confirm) {
         AlertDialog(
@@ -106,12 +110,12 @@ fun ModesScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Gaming and Streaming",
+                text = "Gaming, Streaming, JAV",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SpColors.TextPrimary
             )
             Text(
-                text = "Real measurements of how steady your line is for games and for video.",
+                text = "Real numbers on how steady your line is — games, video, and your JAV sites.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SpColors.TextSecondary
             )
@@ -121,15 +125,22 @@ fun ModesScreen(
             Choice(
                 label = "Gaming",
                 selected = tab == 0,
-                enabled = !gamingRunning && !streamRunning,
+                enabled = !anyRunning,
                 onClick = { tab = 0 },
                 modifier = Modifier.weight(1f)
             )
             Choice(
                 label = "Streaming",
                 selected = tab == 1,
-                enabled = !gamingRunning && !streamRunning,
+                enabled = !anyRunning,
                 onClick = { tab = 1 },
+                modifier = Modifier.weight(1f)
+            )
+            Choice(
+                label = "JAV",
+                selected = tab == 2,
+                enabled = !anyRunning,
+                onClick = { tab = 2 },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -137,19 +148,27 @@ fun ModesScreen(
         if (tab == 0) {
             GamingSection(
                 g = gaming,
-                canStart = connected && !streamRunning,
+                canStart = connected && !streamRunning && !javRunning,
                 onProfile = viewModel::selectProfile,
                 onStart = viewModel::startGaming,
                 onStop = viewModel::stopGaming
             )
-        } else {
+        } else if (tab == 1) {
             StreamingSection(
                 state = stream,
                 target = target,
-                canStart = connected && !gamingRunning,
+                canStart = connected && !gamingRunning && !javRunning,
                 onTarget = viewModel::selectTarget,
                 onStart = { if (costly) confirm = true else viewModel.startStream() },
                 onCancel = viewModel::cancelStream
+            )
+        } else {
+            JavSection(
+                state = jav,
+                vpnActive = snapshot?.vpnActive == true,
+                canStart = connected && !gamingRunning && !streamRunning,
+                onStart = viewModel::startJav,
+                onCancel = viewModel::cancelJav
             )
         }
     }
@@ -401,6 +420,190 @@ private fun StreamingSection(
         style = MaterialTheme.typography.bodySmall,
         color = SpColors.TextSecondary
     )
+}
+
+
+// -------------------------------------------------------------------- jav
+
+@Composable
+private fun JavSection(
+    state: JavUi,
+    vpnActive: Boolean,
+    canStart: Boolean,
+    onStart: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Text(
+        text = "Which JAV site and video server is fastest right now? " +
+            "This knocks on all 12 of your JAV sites plus the TV, FST, ST and VOE " +
+            "servers and times the answer. No video gets downloaded, promise — " +
+            "just a tiny knock on each door.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = SpColors.TextSecondary
+    )
+    Text(
+        text = if (vpnActive) {
+            "VPN is ON right now, so this run goes through the VPN. " +
+                "Run it again with VPN off and compare — that tells you the truth."
+        } else {
+            "VPN is OFF right now, so this run goes direct. " +
+                "Run it again with 1.1.1.1 on and compare — that tells you the truth."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = SpColors.Warn
+    )
+
+    val run = state.run
+    if (state.running) {
+        Panel {
+            Text(
+                text = "Knocking... ${state.doneCount} of ${state.totalCount} answered",
+                style = MaterialTheme.typography.titleMedium,
+                color = SpColors.TextPrimary
+            )
+            LinearProgressIndicator(
+                progress = {
+                    if (state.totalCount == 0) 0f
+                    else (state.doneCount.toFloat() / state.totalCount).coerceIn(0f, 1f)
+                },
+                color = SpColors.Accent,
+                trackColor = SpColors.SurfaceHigh,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    } else if (run != null) {
+        val fastest = run.fastest
+        Panel {
+            Text(
+                text = if (fastest != null) {
+                    "Fastest right now: " + fastest.target.name + " — first byte in " +
+                        fmt0(fastest.ttfbMs ?: 0.0) + " ms"
+                } else {
+                    "Nobody answered. Line dead, or everything is blocked right now."
+                },
+                style = MaterialTheme.typography.titleLarge,
+                color = if (fastest != null) SpColors.Good else SpColors.Bad
+            )
+            Text(
+                text = if (run.vpnActive) {
+                    "That run went through the VPN."
+                } else {
+                    "That run went direct, no VPN."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = SpColors.TextSecondary
+            )
+            val prev = state.previous
+            if (prev != null) {
+                Text(
+                    text = "Small line under each name = last run (VPN " +
+                        (if (prev.vpnActive) "on" else "off") + "), so you can compare.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpColors.TextSecondary
+                )
+            }
+        }
+        Panel {
+            val prevByHost = state.previous?.results?.associateBy { it.target.host }
+                ?: emptyMap()
+            run.ranked.forEachIndexed { index, r ->
+                JavRow(index + 1, r, prevByHost[r.target.host])
+            }
+        }
+        Text(
+            text = "First byte time is how fast the site starts answering, not video " +
+                "speed. A fast knock usually means a smoother start, but a slow video " +
+                "server can still buffer — nobody can promise zero buffering. " +
+                "Blocked means the site wants a browser verify; this app will not " +
+                "sneak past it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SpColors.TextSecondary
+        )
+    }
+
+    val msg = state.message
+    if (msg != null) {
+        Text(msg, style = MaterialTheme.typography.bodySmall, color = SpColors.Warn)
+    }
+
+    if (state.running) {
+        OutlinedButton(
+            onClick = onCancel,
+            shape = CutCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text("Stop, enough knocking") }
+    } else {
+        Button(
+            onClick = onStart,
+            enabled = canStart,
+            shape = CutCornerShape(12.dp),
+            colors = accentButton(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text(if (run == null) "Knock on every JAV site" else "Knock again") }
+    }
+}
+
+@Composable
+private fun JavRow(rank: Int, r: JavResult, previous: JavResult?) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = rank.toString() + ". " + r.target.name +
+                    (if (r.target.server) " (video server)" else ""),
+                style = MaterialTheme.typography.bodyLarge,
+                color = SpColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = when {
+                    r.code == null -> "no answer"
+                    r.blocked -> "blocked/verify"
+                    else -> fmt0(r.ttfbMs ?: 0.0) + " ms"
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = when {
+                    r.code == null -> SpColors.Bad
+                    r.blocked -> SpColors.Warn
+                    else -> SpColors.Good
+                }
+            )
+        }
+        Text(
+            text = r.target.host + " · " + javDetail(r),
+            style = MaterialTheme.typography.bodySmall,
+            color = SpColors.TextSecondary
+        )
+        if (previous != null) {
+            Text(
+                text = "last run: " + when {
+                    previous.code == null -> "no answer"
+                    previous.blocked -> "blocked/verify"
+                    else -> fmt0(previous.ttfbMs ?: 0.0) + " ms"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = SpColors.TextSecondary
+            )
+        }
+    }
+}
+
+private fun javDetail(r: JavResult): String {
+    if (r.code == null) return "did not answer" + (r.error?.let { " ($it)" } ?: "")
+    val parts = ArrayList<String>()
+    parts.add("HTTP " + r.code)
+    r.dnsMs?.let { parts.add("dns " + fmt0(it) + " ms") }
+    r.connectMs?.let { parts.add("connect " + fmt0(it) + " ms") }
+    r.tlsMs?.let { parts.add("tls " + fmt0(it) + " ms") }
+    r.ttfbMs?.let { parts.add("first byte " + fmt0(it) + " ms") }
+    return parts.joinToString(" · ")
 }
 
 // ----------------------------------------------------------------- pieces

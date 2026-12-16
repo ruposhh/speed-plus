@@ -1,6 +1,7 @@
 package com.speedplus.app.data
 
 import com.speedplus.app.core.modes.BufferRisk
+import com.speedplus.app.core.modes.JavRun
 import com.speedplus.app.core.modes.GamingProfile
 import com.speedplus.app.core.modes.GamingStats
 import com.speedplus.app.core.modes.Readiness
@@ -90,6 +91,30 @@ object HistoryRecorder {
         return HistoryRecord(
             0, now(), "stream", tr(t), "Streaming check: " + risk.label,
             detail, s.avgMbps, null, null
+        )
+    }
+
+    /** JAV knock results, fastest first, with the VPN state so on/off runs compare clean. */
+    fun jav(run: JavRun, t: Transport): HistoryRecord {
+        val lines = ArrayList<String>()
+        lines.add(if (run.vpnActive) "VPN was ON for this run." else "VPN was OFF for this run.")
+        for (r in run.ranked) {
+            val head = r.target.name + " (" + r.target.host + "): "
+            lines.add(
+                head + when {
+                    r.code == null -> "no answer"
+                    r.blocked -> "blocked/verify (" + r.code + "), first byte " +
+                        (r.ttfbMs?.let { f0(it) + " ms" } ?: "n/a")
+                    else -> "first byte " + (r.ttfbMs?.let { f0(it) + " ms" } ?: "n/a") +
+                        " (" + r.code + ")"
+                }
+            )
+        }
+        return HistoryRecord(
+            0, now(), "jav", tr(t),
+            "JAV check (VPN " + (if (run.vpnActive) "on" else "off") + ")",
+            lines.joinToString("\n"),
+            null, null, run.fastest?.ttfbMs
         )
     }
 }

@@ -9,6 +9,9 @@ import com.speedplus.app.core.modes.GamingMath
 import com.speedplus.app.core.modes.GamingProfile
 import com.speedplus.app.core.modes.GamingProfiles
 import com.speedplus.app.core.modes.GamingStats
+import com.speedplus.app.core.modes.JavCheck
+import com.speedplus.app.core.modes.JavResult
+import com.speedplus.app.core.modes.JavRun
 import com.speedplus.app.core.modes.LivePinger
 import com.speedplus.app.core.modes.Readiness
 import com.speedplus.app.core.modes.StreamMath
@@ -64,6 +67,17 @@ sealed interface StreamUi {
     data class Error(val message: String) : StreamUi
 }
 
+/** State of the JAV site/server knock check. */
+data class JavUi(
+    val running: Boolean = false,
+    val doneCount: Int = 0,
+    val totalCount: Int = JavCheck.targets.size,
+    val run: JavRun? = null,
+    /** The run before this one, kept so VPN on/off runs can be compared. */
+    val previous: JavRun? = null,
+    val message: String? = null
+)
+
 class ModesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** null means the first reading has not arrived yet. */
@@ -82,19 +96,25 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     private val _stream = MutableStateFlow<StreamUi>(StreamUi.Idle)
     val stream: StateFlow<StreamUi> = _stream.asStateFlow()
 
+    private val _jav = MutableStateFlow(JavUi(previous = loadPreviousJav(app)))
+    val jav: StateFlow<JavUi> = _jav.asStateFlow()
+
     private val _target = MutableStateFlow(StreamTargets.UHD)
     val target: StateFlow<StreamTarget> = _target.asStateFlow()
 
     private var gamingJob: Job? = null
     private var streamJob: Job? = null
+    private var javJob: Job? = null
 
     fun isGamingRunning(): Boolean = gamingJob?.isActive == true
     fun isStreamRunning(): Boolean = streamJob?.isActive == true
+    fun isJavRunning(): Boolean = javJob?.isActive == true
 
     /** Stops every running test. Called when the person leaves the screen or the app. */
     fun stopAll() {
         gamingJob?.cancel()
         streamJob?.cancel()
+        javJob?.cancel()
     }
 
     fun stopGaming() {
@@ -103,6 +123,13 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelStream() {
         streamJob?.cancel()
+    }
+
+    fun cancelJav() {
+        // Probes are bounded by a 9 s call timeout; the UI flips off when they die,
+        // so a fresh run can never overlap a dying one.
+        _jav.update { it.copy(message = "Stopping the knocking...") }
+        javJob?.cancel()
     }
 
     fun selectTarget(t: StreamTarget) {
@@ -124,7 +151,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // ----------------------------------------------------------------- gaming
 
     fun startGaming() {
-        if (isGamingRunning() || isStreamRunning()) return
+        if (isGamingRunning() || isStreamRunning() || isJavRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _gaming.update { it.copy(message = "No internet connection to test.") }
@@ -232,7 +259,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // -------------------------------------------------------------- streaming
 
     fun startStream() {
-        if (isStreamRunning() || isGamingRunning()) return
+        if (isStreamRunning() || isGamingRunning() || isJavRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _stream.value = StreamUi.Error("No internet connection to test.")
@@ -295,10 +322,89 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // -------------------------------------------------------------------- jav
+
+    fun startJav() {
+        if (isJavRunning() || isGamingRunning() || isStreamRunning()) return
+        val begin = network.value
+        if (begin == null || !begin.connected) {
+            _jav.update { it.copy(message = "No internet, mate. Connect first, then knock.") }
+            return
+        }
+        val previous = _jav.value.run ?: _jav.value.previous
+        _jav.value = JavUi(running = true, previous = previous)
+        javJob = viewModelScope.launch {
+            try {
+                val run = JavCheck.run(begin.vpnActive) { done, total, _ ->
+                    _jav.update { it.copy(doneCount = done, totalCount = total) }
+                }
+                val now = network.value
+                if (now == null || !now.connected ||
+                    now.transport != begin.transport || now.vpnActive != begin.vpnActive
+                ) {
+                    // VPN/network flipped mid-run: the numbers are a mix, bin them.
+                    _jav.value = JavUi(running = false, previous = previous,
+                        message = "Network or VPN changed mid-check, so that run " +
+                            "was binned. Run it again clean.")
+                    return@launch
+                }
+                _jav.value = JavUi(running = false, doneCount = run.results.size,
+                    totalCount = run.results.size, run = run, previous = previous)
+                savePreviousJav(run)
+                store.add(HistoryRecorder.jav(run, begin.transport))
+            } catch (e: CancellationException) {
+                _jav.update { it.copy(running = false) }
+                throw e
+            } catch (e: Exception) {
+                _jav.update {
+                    it.copy(running = false,
+                        message = "The JAV check flopped. Give it another go.")
+                }
+            }
+        }
+    }
+
+    /** Keeps the last JAV run on the phone so the next run can compare against it. */
+    private fun savePreviousJav(run: JavRun) {
+        val app = getApplication<Application>()
+        val body = run.results.joinToString(";") { r ->
+            r.target.host + "=" + (r.code?.toString() ?: "-") + "," +
+                (r.ttfbMs?.toString() ?: "-")
+        }
+        app.getSharedPreferences(JAV_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("vpn", run.vpnActive)
+            .putLong("time", run.timeMs)
+            .putString("rows", body)
+            .apply()
+    }
+
     companion object {
+        private const val JAV_PREFS = "speedplus_jav_last"
         const val GAME_MAX_SECONDS = 120L
         private const val GAME_GAP_MS = 500L
         const val STREAM_SECONDS = 12
         const val STREAM_MAX_BYTES = 80_000_000L
+    }
+}
+
+/** Reads back the last saved JAV run, or null if there is none / it is unreadable. */
+private fun loadPreviousJav(app: Application): JavRun? {
+    return try {
+        val prefs = app.getSharedPreferences("speedplus_jav_last", android.content.Context.MODE_PRIVATE)
+        val rows = prefs.getString("rows", null) ?: return null
+        val byHost = JavCheck.targets.associateBy { it.host }
+        val results = rows.split(";").mapNotNull { row ->
+            val host = row.substringBefore("=", "")
+            val target = byHost[host] ?: return@mapNotNull null
+            val rest = row.substringAfter("=", "")
+            val code = rest.substringBefore(",", "-").toIntOrNull()
+            val ttfb = rest.substringAfter(",", "-").toDoubleOrNull()
+            JavResult(target, code, null, null, null, ttfb, 0L, null)
+        }
+        if (results.isEmpty()) null
+        else JavRun(results, prefs.getBoolean("vpn", false), prefs.getLong("time", 0L))
+    } catch (e: Exception) {
+        null
     }
 }
