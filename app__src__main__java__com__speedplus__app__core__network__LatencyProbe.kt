@@ -1,7 +1,9 @@
 package com.speedplus.app.core.network
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.EventListener
@@ -47,7 +49,10 @@ class LatencyProbe(
     private val intervalMs: Long = 150L
 ) {
 
-    suspend fun run(): LatencyResult {
+    // Network cleanup must never run on the main thread, so the whole probe runs on IO.
+    suspend fun run(): LatencyResult = withContext(Dispatchers.IO) { measure() }
+
+    private suspend fun measure(): LatencyResult {
         val client = OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(4, TimeUnit.SECONDS)

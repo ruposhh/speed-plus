@@ -60,7 +60,8 @@ class LivePinger(private val url: String = PING_URL) {
     }
 
     fun close() {
-        client.connectionPool.evictAll()
+        // Called from the screen (main thread), so close sockets on another thread.
+        Thread { client.connectionPool.evictAll() }.start()
         client.dispatcher.executorService.shutdown()
     }
 
