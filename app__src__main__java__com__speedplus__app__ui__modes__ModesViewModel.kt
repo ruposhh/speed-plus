@@ -14,6 +14,8 @@ import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.JavRun
 import com.speedplus.app.core.modes.LivePinger
 import com.speedplus.app.core.modes.Readiness
+import com.speedplus.app.core.modes.StableService
+import com.speedplus.app.core.modes.StableUi
 import com.speedplus.app.core.modes.StreamMath
 import com.speedplus.app.core.modes.StreamTarget
 import com.speedplus.app.core.modes.StreamTargets
@@ -99,6 +101,10 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     private val _jav = MutableStateFlow(JavUi(previous = loadPreviousJav(app)))
     val jav: StateFlow<JavUi> = _jav.asStateFlow()
 
+    /** Stable Mode runs in its own foreground service, so leaving this
+     *  screen (or the app) does not kill it; only its Stop button does. */
+    val stable: StateFlow<StableUi> = StableService.state
+
     private val _target = MutableStateFlow(StreamTargets.UHD)
     val target: StateFlow<StreamTarget> = _target.asStateFlow()
 
@@ -131,6 +137,12 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         _jav.update { it.copy(message = "Stopping the knocking...") }
         javJob?.cancel()
     }
+
+    fun startStable() = StableService.start(getApplication())
+
+    fun stopStable() = StableService.stop(getApplication())
+
+    fun setSimReady(want: Boolean) = StableService.setSimReady(getApplication(), want)
 
     fun selectTarget(t: StreamTarget) {
         _target.value = t

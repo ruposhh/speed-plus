@@ -45,6 +45,7 @@ import com.speedplus.app.core.modes.BufferRisk
 import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.GamingProfiles
 import com.speedplus.app.core.modes.Readiness
+import com.speedplus.app.core.modes.StableUi
 import com.speedplus.app.core.modes.StreamMath
 import com.speedplus.app.core.modes.StreamTarget
 import com.speedplus.app.core.modes.StreamTargets
@@ -61,6 +62,7 @@ fun ModesScreen(
     val gaming = viewModel.gaming.collectAsStateWithLifecycle().value
     val stream = viewModel.stream.collectAsStateWithLifecycle().value
     val jav = viewModel.jav.collectAsStateWithLifecycle().value
+    val stable = viewModel.stable.collectAsStateWithLifecycle().value
     val target = viewModel.target.collectAsStateWithLifecycle().value
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -110,7 +112,7 @@ fun ModesScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Gaming, Streaming, JAV",
+                text = "Gaming, Streaming, JAV, Stable",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SpColors.TextPrimary
             )
@@ -143,6 +145,13 @@ fun ModesScreen(
                 onClick = { tab = 2 },
                 modifier = Modifier.weight(1f)
             )
+            Choice(
+                label = "Stable",
+                selected = tab == 3,
+                enabled = !anyRunning,
+                onClick = { tab = 3 },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (tab == 0) {
@@ -162,13 +171,20 @@ fun ModesScreen(
                 onStart = { if (costly) confirm = true else viewModel.startStream() },
                 onCancel = viewModel::cancelStream
             )
-        } else {
+        } else if (tab == 2) {
             JavSection(
                 state = jav,
                 vpnActive = snapshot?.vpnActive == true,
                 canStart = connected && !gamingRunning && !streamRunning,
                 onStart = viewModel::startJav,
                 onCancel = viewModel::cancelJav
+            )
+        } else {
+            StableSection(
+                state = stable,
+                onStart = viewModel::startStable,
+                onStop = viewModel::stopStable,
+                onSimReady = viewModel::setSimReady
             )
         }
     }
@@ -604,6 +620,125 @@ private fun javDetail(r: JavResult): String {
     r.tlsMs?.let { parts.add("tls " + fmt0(it) + " ms") }
     r.ttfbMs?.let { parts.add("first byte " + fmt0(it) + " ms") }
     return parts.joinToString(" · ")
+}
+
+// ----------------------------------------------------------------- stable
+
+@Composable
+private fun StableSection(
+    state: StableUi,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onSimReady: (Boolean) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { /* Granted or not, Stable Mode still runs; only the banner hides. */ }
+
+    Text(
+        text = "Stable Mode keeps your Wi-Fi from dozing off mid-video. " +
+            "Phones love to nap the Wi-Fi radio between bursts to save battery, " +
+            "and that nap is a classic reason a video suddenly buffers. " +
+            "This asks Android to hold Wi-Fi awake (it honours that best " +
+            "while this app or its banner is up) and sends one tiny keeper knock every " +
+            "25 seconds so the line and the VPN tunnel stay warm.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = SpColors.TextSecondary
+    )
+
+    Panel {
+        Text(
+            text = if (state.on) "Stable Mode is ON" else "Stable Mode is off",
+            style = MaterialTheme.typography.titleLarge,
+            color = if (state.on) SpColors.Good else SpColors.TextSecondary
+        )
+        if (state.on) {
+            Line("Route right now", state.route)
+            Line(
+                "Wi-Fi awake lock",
+                if (state.wifiLockHeld) "held" else "not held"
+            )
+            Line(
+                "SIM kept ready",
+                when {
+                    state.simReady -> "yes, SIM network is up"
+                    state.simReadyWanted -> "asking Android..."
+                    else -> "no"
+                }
+            )
+            Line("Keeper knocks", state.pings.toString())
+            Line("Keeper fails", state.fails.toString())
+            Line(
+                "Last keeper",
+                state.lastMs?.let { it.toString() + " ms" } ?: "not yet"
+            )
+            if (state.fails > 0) {
+                Text(
+                    "Keeper fails mean the line itself dropped those moments. " +
+                        "If fails keep climbing, the problem is the line or the " +
+                        "VPN route, not the video site.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpColors.Warn
+                )
+            }
+        }
+        val msg = state.message
+        if (msg != null) {
+            Text(msg, style = MaterialTheme.typography.bodySmall, color = SpColors.Warn)
+        }
+    }
+
+    if (state.on) {
+        OutlinedButton(
+            onClick = onStop,
+            shape = CutCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text("Stop Stable Mode") }
+    } else {
+        Button(
+            onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.POST_NOTIFICATIONS
+                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                onStart()
+            },
+            shape = CutCornerShape(12.dp),
+            colors = accentButton(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text("Turn on Stable Mode") }
+    }
+
+    Choice(
+        label = if (state.simReadyWanted) {
+            "SIM ready: ON (tap to turn off)"
+        } else {
+            "SIM ready: OFF (tap to turn on)"
+        },
+        selected = state.simReadyWanted,
+        enabled = true,
+        onClick = { onSimReady(!state.simReadyWanted) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Text(
+        text = "SIM ready keeps the mobile network warmed up so if Wi-Fi dies, " +
+            "Android can land on SIM faster. Honest bits: Android still decides " +
+            "when to switch — this app cannot force it. Keeping SIM up sips " +
+            "battery and can use a little SIM data, so turn it on only while " +
+            "watching. Stable Mode also uses some battery by keeping Wi-Fi " +
+            "awake; that is the trade. It cannot make a slow JAV server fast " +
+            "and it does not touch the 1.1.1.1 app's route.",
+        style = MaterialTheme.typography.bodySmall,
+        color = SpColors.TextSecondary
+    )
 }
 
 // ----------------------------------------------------------------- pieces
