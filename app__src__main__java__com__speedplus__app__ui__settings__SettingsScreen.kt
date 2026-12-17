@@ -193,10 +193,11 @@ private fun MainSettings(
 
         Panel("VPN and Cloudflare WARP") {
             Text(
-                "This app has no VPN and is not connected to Cloudflare WARP. Android allows " +
-                    "only one active VPN at a time. If a VPN or WARP is on, the numbers show the " +
-                    "path through it, and Private DNS may not apply. WARP does not always make " +
-                    "a connection faster.",
+                "Smart VPN in Modes is groundwork only — no tunnel server yet, so it " +
+            "cannot switch on today. Android allows only one active VPN at a time, " +
+            "so keep 1.1.1.1 on for JAV and your ISP sees nothing. If a VPN or WARP " +
+            "is on, the numbers here show the path through it, and Private DNS may " +
+            "not apply. WARP does not always make a connection faster, by the way.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary
             )

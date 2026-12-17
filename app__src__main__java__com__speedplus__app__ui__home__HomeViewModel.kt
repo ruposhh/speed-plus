@@ -44,7 +44,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (testJob?.isActive == true) return
         val start = network.value
         if (start == null || !start.connected) {
-            _latency.value = LatencyUiState.Error("No internet connection to test.")
+            _latency.value = LatencyUiState.Error("No internet, mate. Nothing to test.")
             return
         }
 
@@ -75,7 +75,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
                 _latency.value = if (result.stats.received == 0) {
                     LatencyUiState.Error(
-                        "No answer from the test server. Check your connection and try again."
+                        "Test server said nothing. Check your line and give it another go."
                     )
                 } else {
                     LatencyUiState.Done(result)
@@ -83,7 +83,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 if (interrupted) {
                     _latency.value = LatencyUiState.Error(
-                        "The network changed during the test, so the result was discarded."
+                        "Network changed mid-test, so that result got binned."
                     )
                 } else {
                     _latency.value = LatencyUiState.Idle

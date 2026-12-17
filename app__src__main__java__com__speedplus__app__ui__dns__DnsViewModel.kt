@@ -52,7 +52,7 @@ class DnsViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true) return
         val begin = network.value
         if (begin == null || !begin.connected) {
-            _state.value = DnsUiState.Error("No internet connection to test.")
+            _state.value = DnsUiState.Error("No internet, mate. Nothing to test.")
             return
         }
 
@@ -92,7 +92,7 @@ class DnsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 if (interrupted) {
                     _state.value = DnsUiState.Error(
-                        "The network changed during the test, so the result was discarded."
+                        "Network changed mid-test, so that result got binned."
                     )
                 } else {
                     _state.value = DnsUiState.Idle
@@ -100,7 +100,7 @@ class DnsViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 _state.value = DnsUiState.Error(
-                    e.message ?: "The DNS test failed. Check your connection and try again."
+                    e.message ?: "The DNS test flopped. Check your line and give it another go."
                 )
             }
         }

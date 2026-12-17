@@ -160,7 +160,7 @@ private fun CurrentDnsPanel(snapshot: NetworkSnapshot?) {
         )
         if (snapshot == null || !snapshot.connected) {
             Text(
-                text = "No active network.",
+                text = "No network up right now.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary
             )
@@ -313,7 +313,7 @@ private fun ResultRow(row: DnsRowResult, maxMs: Double) {
         }
         Text(
             text = if (median == null) {
-                "Blocked or unreachable on this network."
+                "Blocked, or this network cannot reach it at all."
             } else {
                 "median of $answered of $sent answered" +
                     (row.firstMs?.let { " · first query ${fmt(it)} ms (includes connection setup)" } ?: "")

@@ -131,7 +131,7 @@ fun HomeScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "The live chart appears after your first real test",
+                text = "Run one real test and the live chart shows up here",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary,
                 textAlign = TextAlign.Center,
@@ -160,7 +160,7 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Measures first, suggests only what the numbers support, then checks again",
+                text = "Measures first, only suggests what the numbers back up, then checks again",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary,
                 textAlign = TextAlign.Center
@@ -320,7 +320,7 @@ private fun DetailsPanel(snapshot: NetworkSnapshot?, result: LatencyResult?) {
     ) {
         if (snapshot == null || !snapshot.connected) {
             Text(
-                text = "No active network to describe.",
+                text = "No network up right now, nothing to describe.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary
             )
@@ -346,7 +346,7 @@ private fun DetailsPanel(snapshot: NetworkSnapshot?, result: LatencyResult?) {
                 "${formatKbps(snapshot.estDownKbps)} down · ${formatKbps(snapshot.estUpKbps)} up"
             )
             Text(
-                text = "The link estimate is a hint from Android, not a measured speed.",
+                text = "That link estimate is Android guessing, not a real measured speed.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary
             )

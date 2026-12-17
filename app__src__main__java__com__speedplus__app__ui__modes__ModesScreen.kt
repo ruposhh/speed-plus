@@ -432,7 +432,7 @@ private fun GamingSection(
         }
         if (g.reasons.isNotEmpty() && g.readiness != Readiness.UNKNOWN) {
             Text(
-                "What held it back",
+                "What dragged it down",
                 style = MaterialTheme.typography.labelLarge,
                 color = SpColors.TextSecondary
             )
@@ -549,7 +549,7 @@ private fun StreamingSection(
                 )
                 if (stats == null) {
                     Text(
-                        "Too few readings. The data limit or a network problem ended the test early.",
+                        "Too few readings — the data cap or a network hiccup killed it early.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SpColors.TextSecondary
                     )

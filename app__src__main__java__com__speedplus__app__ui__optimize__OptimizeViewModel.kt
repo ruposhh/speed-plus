@@ -103,7 +103,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
         if (isBusy()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
-            _state.value = OptUiState.Error("No internet connection to test.")
+            _state.value = OptUiState.Error("No internet, mate. Nothing to test.")
             return
         }
 
@@ -133,7 +133,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
         val report = _state.value as? OptUiState.Report ?: return
         val now = network.value
         if (now == null || !now.connected) {
-            _state.value = report.copy(notice = "No internet connection to test.")
+            _state.value = report.copy(notice = "No internet, mate. Nothing to test.")
             return
         }
         if (now.transport != report.baseline.network.transport) {
@@ -193,10 +193,10 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun messageFor(e: Exception): String = when (e) {
         is NetworkChangedException ->
-            "The network changed during the test, so the result was discarded."
+            "Network changed mid-test, so that result got binned."
         is OptimizeException -> e.message ?: "The test failed."
         is SpeedTestException -> e.message ?: "The speed test failed."
-        else -> "The test failed. Check your connection and try again."
+        else -> "That test flopped. Check your line and give it another go."
     }
 
     /** Words for undoing the change. Android does not let apps change Private DNS. */
@@ -251,7 +251,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
         val latency = LatencyProbe().run()
         if (latency.stats.received == 0) {
             throw OptimizeException(
-                "No answer from the test server. Check your connection and try again."
+                "Test server said nothing. Check your line and give it another go."
             )
         }
 

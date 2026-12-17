@@ -136,11 +136,11 @@ fun OptimizeScreen(
         AlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = SpColors.SurfaceHigh,
-            title = { Text("You are on mobile or metered data") },
+            title = { Text("Heads up: you are on mobile or metered data") },
             text = {
                 Text(
                     "The speed test uses up to 40 MB, once before and once after (up to 80 MB " +
-                        "in total). You can also run Optimize without it. Tap outside to cancel."
+                        "in total). You can also run Optimize without it. Tap outside if you want out."
                 )
             },
             confirmButton = {
@@ -197,10 +197,10 @@ private fun IdleBlock(canStart: Boolean, onStart: () -> Unit, onStartNoSpeed: ()
         enabled = canStart,
         shape = CutCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Start without speed test (small data use)") }
+    ) { Text("Start without the speed test (tiny data use)") }
     Text(
         text = if (canStart) "The full run takes about a minute and uses up to 40 MB, twice."
-        else "Connect to the internet to start.",
+        else "Get online first, then we start.",
         style = MaterialTheme.typography.bodySmall,
         color = SpColors.TextSecondary,
         textAlign = TextAlign.Center,
@@ -227,7 +227,7 @@ private fun MeasuringBlock(state: OptUiState.Measuring, onCancel: () -> Unit) {
             trackColor = SpColors.Outline
         )
         Text(
-            text = "Keep the app open and stay on the same network.",
+            text = "Keep the app open and do not hop networks mid-run.",
             style = MaterialTheme.typography.bodySmall,
             color = SpColors.TextSecondary
         )
@@ -356,7 +356,7 @@ private fun AdviceBlock(advice: DnsAdvice, onVerify: () -> Unit, onDone: () -> U
         TextButton(
             onClick = onDone,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("I will not change anything", color = SpColors.TextSecondary) }
+        ) { Text("Nah, not changing anything", color = SpColors.TextSecondary) }
     } else {
         Button(
             onClick = onDone,

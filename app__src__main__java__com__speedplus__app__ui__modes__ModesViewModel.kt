@@ -280,7 +280,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         if (isGamingRunning() || isStreamRunning() || isJavRunning() || isVpnRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
-            _gaming.update { it.copy(message = "No internet connection to test.") }
+            _gaming.update { it.copy(message = "No internet, mate. Nothing to test.") }
             return
         }
         val profile = _gaming.value.profile
@@ -321,7 +321,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                     _gaming.value = GamingUi(
                         running = false,
                         profile = profile,
-                        message = "The network changed, so the check was stopped and cleared."
+                        message = "Network changed mid-check, so I binned it. Run it clean."
                     )
                 } else {
                     _gaming.update { it.copy(running = false) }
@@ -329,7 +329,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 _gaming.update {
-                    it.copy(running = false, message = "The check failed. Try again.")
+                    it.copy(running = false, message = "That check flopped. Give it another go.")
                 }
             } finally {
                 pinger.close()
@@ -388,7 +388,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         if (isStreamRunning() || isGamingRunning() || isJavRunning() || isVpnRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
-            _stream.value = StreamUi.Error("No internet connection to test.")
+            _stream.value = StreamUi.Error("No internet, mate. Nothing to test.")
             return
         }
 
@@ -432,7 +432,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 if (interrupted) {
                     _stream.value = StreamUi.Error(
-                        "The network changed during the test, so the result was discarded."
+                        "Network changed mid-test, so that result got binned."
                     )
                 } else {
                     _stream.value = StreamUi.Idle
@@ -442,7 +442,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                 _stream.value = StreamUi.Error(e.message ?: "The test failed.")
             } catch (e: Exception) {
                 _stream.value = StreamUi.Error(
-                    "The test failed. Check your connection and try again."
+                    "That test flopped. Check your line and give it another go."
                 )
             }
         }

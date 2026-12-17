@@ -57,7 +57,7 @@ class SpeedViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true) return
         val begin = network.value
         if (begin == null || !begin.connected) {
-            _state.value = SpeedUiState.Error("No internet connection to test.")
+            _state.value = SpeedUiState.Error("No internet, mate. Nothing to test.")
             return
         }
         val chosen = _preset.value
@@ -95,7 +95,7 @@ class SpeedViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 if (interrupted) {
                     _state.value = SpeedUiState.Error(
-                        "The network changed during the test, so the result was discarded."
+                        "Network changed mid-test, so that result got binned."
                     )
                 } else {
                     _state.value = SpeedUiState.Idle
