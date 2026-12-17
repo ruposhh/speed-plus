@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.speedplus.app.core.modes.BondLeg
 import com.speedplus.app.core.modes.BufferRisk
 import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.GamingProfiles
@@ -65,10 +66,12 @@ fun ModesScreen(
     val jav = viewModel.jav.collectAsStateWithLifecycle().value
     val stable = viewModel.stable.collectAsStateWithLifecycle().value
     val vpn = viewModel.vpn.collectAsStateWithLifecycle().value
+    val bond = viewModel.bond.collectAsStateWithLifecycle().value
     val target = viewModel.target.collectAsStateWithLifecycle().value
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirm by rememberSaveable { mutableStateOf(false) }
+    var bondConfirm by rememberSaveable { mutableStateOf(false) }
 
     // No test keeps running when the person leaves this tab or the app.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.stopAll() }
@@ -80,7 +83,7 @@ fun ModesScreen(
     val gamingRunning = gaming.running
     val streamRunning = stream is StreamUi.Running
     val javRunning = jav.running
-    val anyRunning = gamingRunning || streamRunning || javRunning || vpn.running
+    val anyRunning = gamingRunning || streamRunning || javRunning || vpn.running || bond.running
 
     if (confirm) {
         AlertDialog(
@@ -105,6 +108,30 @@ fun ModesScreen(
         )
     }
 
+    if (bondConfirm) {
+        AlertDialog(
+            onDismissRequest = { bondConfirm = false },
+            containerColor = SpColors.Surface,
+            title = { Text("SIM data will be used") },
+            text = {
+                Text(
+                    "This wakes Wi-Fi and SIM together and downloads a small " +
+                        "test file on each. The SIM side can eat up to about " +
+                        "2 MB of your SIM data. Still go?"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    bondConfirm = false
+                    viewModel.startBond()
+                }) { Text("Go, eat it") }
+            },
+            dismissButton = {
+                TextButton(onClick = { bondConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -114,7 +141,7 @@ fun ModesScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Gaming, Streaming, JAV, Stable, VPN",
+                text = "Gaming, Streaming, JAV, Stable, VPN, Bond",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SpColors.TextPrimary
             )
@@ -161,6 +188,13 @@ fun ModesScreen(
                 onClick = { tab = 4 },
                 modifier = Modifier.weight(1f)
             )
+            Choice(
+                label = "Bond",
+                selected = tab == 5,
+                enabled = !anyRunning,
+                onClick = { tab = 5 },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (tab == 0) {
@@ -195,7 +229,7 @@ fun ModesScreen(
                 onStop = viewModel::stopStable,
                 onSimReady = viewModel::setSimReady
             )
-        } else {
+        } else if (tab == 4) {
             VpnSection(
                 state = vpn,
                 vpnActive = snapshot?.vpnActive == true,
@@ -203,7 +237,128 @@ fun ModesScreen(
                 onStart = viewModel::startVpnCheck,
                 onCancel = viewModel::cancelVpn
             )
+        } else {
+            BondSection(
+                state = bond,
+                onStart = { bondConfirm = true },
+                onCancel = viewModel::cancelBond
+            )
         }
+    }
+}
+
+// ------------------------------------------------------------------- bond
+
+@Composable
+private fun BondSection(
+    state: BondUi,
+    onStart: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Text(
+        text = "Wi-Fi plus SIM at the same time — can your phone even hold " +
+            "both lines up together, and how fast is each one really? " +
+            "This wakes both networks, knocks on each line, and downloads " +
+            "a small test file on both at the same moment. The SIM side " +
+            "eats up to about 2 MB of SIM data, so do not spam it on a " +
+            "tiny pack.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = SpColors.TextSecondary
+    )
+
+    val result = state.result
+    if (state.running) {
+        Panel {
+            Text(
+                text = state.phase ?: "Working on it...",
+                style = MaterialTheme.typography.titleMedium,
+                color = SpColors.TextPrimary
+            )
+            LinearProgressIndicator(
+                color = SpColors.Accent,
+                trackColor = SpColors.SurfaceHigh,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    } else if (result != null) {
+        Panel {
+            val combined = result.combinedMbps
+            Text(
+                text = if (combined != null) {
+                    "Both lines together pulled " + fmt1(combined) +
+                        " Mbps in that test"
+                } else {
+                    "Only one line really pulled. No combined number to brag about."
+                },
+                style = MaterialTheme.typography.titleLarge,
+                color = if (combined != null) SpColors.Good else SpColors.Warn
+            )
+            BondLegLines(result.wifi)
+            BondLegLines(result.sim)
+            Line("SIM data eaten", fmtMb(result.sim.bytes))
+        }
+    }
+
+    val msg = state.message
+    if (msg != null) {
+        Text(msg, style = MaterialTheme.typography.bodySmall, color = SpColors.Warn)
+    }
+
+    if (state.running) {
+        OutlinedButton(
+            onClick = onCancel,
+            shape = CutCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text("Stop the dual check") }
+    } else {
+        Button(
+            onClick = onStart,
+            shape = CutCornerShape(12.dp),
+            colors = accentButton(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text(if (result == null) "Wake Wi-Fi + SIM together" else "Run it again") }
+    }
+
+    Text(
+        text = "Honest bit, no sugar: this measures both lines side by side, " +
+            "it does not bond them. Android will not let one app merge " +
+            "Wi-Fi and SIM for the whole phone — real bonding needs a " +
+            "server at the other end stitching the two lines into one " +
+            "stream, and that server does not exist yet. What you get " +
+            "today: proof both lines can stay up together, each line's " +
+            "real speed, and a SIM that is already warm if Wi-Fi dies. " +
+            "The test touches only the speed-test server, never a JAV " +
+            "site — JAV stays on the VPN, always, so your ISP sees nothing.",
+        style = MaterialTheme.typography.bodySmall,
+        color = SpColors.TextSecondary
+    )
+}
+
+@Composable
+private fun BondLegLines(leg: BondLeg) {
+    Line(
+        leg.name,
+        when {
+            !leg.up -> "did not come up"
+            leg.mbps != null -> fmt1(leg.mbps ?: 0.0) + " Mbps"
+            else -> "up, but no clean speed"
+        }
+    )
+    Line(
+        leg.name + " knock",
+        leg.latencyMs?.let { fmt0(it) + " ms" } ?: "no answer"
+    )
+    val err = leg.error
+    if (err != null && leg.up) {
+        Text(
+            text = leg.name + ": " + err,
+            style = MaterialTheme.typography.bodySmall,
+            color = SpColors.Warn
+        )
     }
 }
 

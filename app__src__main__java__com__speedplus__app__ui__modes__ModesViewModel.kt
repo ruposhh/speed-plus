@@ -12,6 +12,8 @@ import com.speedplus.app.core.modes.GamingStats
 import com.speedplus.app.core.modes.JavCheck
 import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.JavRun
+import com.speedplus.app.core.modes.BondResult
+import com.speedplus.app.core.modes.Bonding
 import com.speedplus.app.core.modes.LivePinger
 import com.speedplus.app.core.modes.Readiness
 import com.speedplus.app.core.modes.SmartVpn
@@ -92,6 +94,14 @@ data class VpnUi(
     val message: String? = null
 )
 
+/** State of the Wi-Fi + SIM dual check. */
+data class BondUi(
+    val running: Boolean = false,
+    val phase: String? = null,
+    val result: BondResult? = null,
+    val message: String? = null
+)
+
 class ModesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** null means the first reading has not arrived yet. */
@@ -120,6 +130,9 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     private val _vpn = MutableStateFlow(VpnUi())
     val vpn: StateFlow<VpnUi> = _vpn.asStateFlow()
 
+    private val _bond = MutableStateFlow(BondUi())
+    val bond: StateFlow<BondUi> = _bond.asStateFlow()
+
     private val _target = MutableStateFlow(StreamTargets.UHD)
     val target: StateFlow<StreamTarget> = _target.asStateFlow()
 
@@ -127,11 +140,13 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     private var streamJob: Job? = null
     private var javJob: Job? = null
     private var vpnJob: Job? = null
+    private var bondJob: Job? = null
 
     fun isGamingRunning(): Boolean = gamingJob?.isActive == true
     fun isStreamRunning(): Boolean = streamJob?.isActive == true
     fun isJavRunning(): Boolean = javJob?.isActive == true
     fun isVpnRunning(): Boolean = vpnJob?.isActive == true
+    fun isBondRunning(): Boolean = bondJob?.isActive == true
 
     /** Stops every running test. Called when the person leaves the screen or the app. */
     fun stopAll() {
@@ -139,6 +154,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         streamJob?.cancel()
         javJob?.cancel()
         vpnJob?.cancel()
+        bondJob?.cancel()
     }
 
     fun stopGaming() {
@@ -164,7 +180,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startVpnCheck() {
-        if (isVpnRunning() || isGamingRunning() || isStreamRunning() || isJavRunning()) return
+        if (isVpnRunning() || isGamingRunning() || isStreamRunning() || isJavRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _vpn.update { it.copy(message = "No internet, mate. Connect first, then knock.") }
@@ -206,6 +222,36 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun cancelBond() {
+        // Legs are bounded (request 10 s, download 9 s); the UI flips off
+        // when they die, so a fresh run can never overlap a dying one.
+        _bond.update { it.copy(message = "Stopping the dual check...") }
+        bondJob?.cancel()
+    }
+
+    fun startBond() {
+        if (isBondRunning() || isGamingRunning() || isStreamRunning() ||
+            isJavRunning() || isVpnRunning()
+        ) return
+        _bond.value = BondUi(running = true)
+        bondJob = viewModelScope.launch {
+            try {
+                val result = Bonding.run(getApplication()) { phase ->
+                    _bond.update { it.copy(phase = phase) }
+                }
+                _bond.value = BondUi(running = false, result = result)
+            } catch (e: CancellationException) {
+                _bond.update { it.copy(running = false, phase = null) }
+                throw e
+            } catch (e: Exception) {
+                _bond.update {
+                    it.copy(running = false, phase = null,
+                        message = "The dual check flopped. Give it another go.")
+                }
+            }
+        }
+    }
+
     fun startStable() = StableService.start(getApplication())
 
     fun stopStable() = StableService.stop(getApplication())
@@ -231,7 +277,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // ----------------------------------------------------------------- gaming
 
     fun startGaming() {
-        if (isGamingRunning() || isStreamRunning() || isJavRunning() || isVpnRunning()) return
+        if (isGamingRunning() || isStreamRunning() || isJavRunning() || isVpnRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _gaming.update { it.copy(message = "No internet connection to test.") }
@@ -339,7 +385,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // -------------------------------------------------------------- streaming
 
     fun startStream() {
-        if (isStreamRunning() || isGamingRunning() || isJavRunning() || isVpnRunning()) return
+        if (isStreamRunning() || isGamingRunning() || isJavRunning() || isVpnRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _stream.value = StreamUi.Error("No internet connection to test.")
@@ -405,7 +451,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // -------------------------------------------------------------------- jav
 
     fun startJav() {
-        if (isJavRunning() || isGamingRunning() || isStreamRunning() || isVpnRunning()) return
+        if (isJavRunning() || isGamingRunning() || isStreamRunning() || isVpnRunning() || isBondRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _jav.update { it.copy(message = "No internet, mate. Connect first, then knock.") }

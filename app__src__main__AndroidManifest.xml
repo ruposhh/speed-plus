@@ -3,6 +3,8 @@
 
     <!-- Needed to read whether the device is online and which network type is active. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Wi-Fi+SIM dual check: ask Android to bring both networks up at once. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <!-- Needed for the real speed and latency tests added in later steps. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Stable Mode: keep Wi-Fi awake (low-latency lock) in a foreground service. -->
