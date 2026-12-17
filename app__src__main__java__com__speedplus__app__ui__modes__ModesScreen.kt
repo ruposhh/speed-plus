@@ -45,6 +45,7 @@ import com.speedplus.app.core.modes.BufferRisk
 import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.GamingProfiles
 import com.speedplus.app.core.modes.Readiness
+import com.speedplus.app.core.modes.SmartVpn
 import com.speedplus.app.core.modes.StableUi
 import com.speedplus.app.core.modes.StreamMath
 import com.speedplus.app.core.modes.StreamTarget
@@ -63,6 +64,7 @@ fun ModesScreen(
     val stream = viewModel.stream.collectAsStateWithLifecycle().value
     val jav = viewModel.jav.collectAsStateWithLifecycle().value
     val stable = viewModel.stable.collectAsStateWithLifecycle().value
+    val vpn = viewModel.vpn.collectAsStateWithLifecycle().value
     val target = viewModel.target.collectAsStateWithLifecycle().value
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -78,7 +80,7 @@ fun ModesScreen(
     val gamingRunning = gaming.running
     val streamRunning = stream is StreamUi.Running
     val javRunning = jav.running
-    val anyRunning = gamingRunning || streamRunning || javRunning
+    val anyRunning = gamingRunning || streamRunning || javRunning || vpn.running
 
     if (confirm) {
         AlertDialog(
@@ -112,7 +114,7 @@ fun ModesScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Gaming, Streaming, JAV, Stable",
+                text = "Gaming, Streaming, JAV, Stable, VPN",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SpColors.TextPrimary
             )
@@ -152,6 +154,13 @@ fun ModesScreen(
                 onClick = { tab = 3 },
                 modifier = Modifier.weight(1f)
             )
+            Choice(
+                label = "VPN",
+                selected = tab == 4,
+                enabled = !anyRunning,
+                onClick = { tab = 4 },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (tab == 0) {
@@ -179,12 +188,20 @@ fun ModesScreen(
                 onStart = viewModel::startJav,
                 onCancel = viewModel::cancelJav
             )
-        } else {
+        } else if (tab == 3) {
             StableSection(
                 state = stable,
                 onStart = viewModel::startStable,
                 onStop = viewModel::stopStable,
                 onSimReady = viewModel::setSimReady
+            )
+        } else {
+            VpnSection(
+                state = vpn,
+                vpnActive = snapshot?.vpnActive == true,
+                canStart = connected && !gamingRunning && !streamRunning && !javRunning,
+                onStart = viewModel::startVpnCheck,
+                onCancel = viewModel::cancelVpn
             )
         }
     }
@@ -744,6 +761,145 @@ private fun StableSection(
             "watching. Stable Mode also uses some battery by keeping Wi-Fi " +
             "awake; that is the trade. It cannot make a slow JAV server fast " +
             "and it does not touch the 1.1.1.1 app's route.",
+        style = MaterialTheme.typography.bodySmall,
+        color = SpColors.TextSecondary
+    )
+}
+
+// -------------------------------------------------------------------- vpn
+
+@Composable
+private fun VpnSection(
+    state: VpnUi,
+    vpnActive: Boolean,
+    canStart: Boolean,
+    onStart: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Text(
+        text = "Smart VPN plan: only your JAV sites and video servers go " +
+            "through the tunnel, so your ISP cannot see them. Everything " +
+            "else on the phone goes direct and stays fast. That is the whole " +
+            "trick — hide the dirty stuff, do not slow down the clean stuff.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = SpColors.TextSecondary
+    )
+    Text(
+        text = if (vpnActive) {
+            "A VPN is ON right now. Good for JAV. The edge knock below " +
+                "will travel through that VPN, so it measures the tunnel route."
+        } else {
+            "No VPN is ON right now. Do not watch JAV like this — your ISP " +
+                "sees every site name. Turn 1.1.1.1 on for watching. The edge " +
+                "knock below is safe either way; it touches no JAV site."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = SpColors.Warn
+    )
+
+    Panel {
+        Text(
+            text = "Would go through the tunnel (" + SmartVpn.tunnelHosts.size + ")",
+            style = MaterialTheme.typography.titleMedium,
+            color = SpColors.TextPrimary
+        )
+        for (host in SmartVpn.tunnelHosts) {
+            Text(
+                text = host,
+                style = MaterialTheme.typography.bodySmall,
+                color = SpColors.TextSecondary
+            )
+        }
+        Text(
+            text = "Everything else: direct, full speed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SpColors.Good
+        )
+    }
+
+    if (state.running) {
+        Panel {
+            Text(
+                text = "Knocking on edges... " + state.doneCount +
+                    " of " + state.totalCount + " answered",
+                style = MaterialTheme.typography.titleMedium,
+                color = SpColors.TextPrimary
+            )
+            LinearProgressIndicator(
+                progress = {
+                    if (state.totalCount == 0) 0f
+                    else (state.doneCount.toFloat() / state.totalCount).coerceIn(0f, 1f)
+                },
+                color = SpColors.Accent,
+                trackColor = SpColors.SurfaceHigh,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    } else if (state.results.isNotEmpty()) {
+        Panel {
+            val best = state.results.firstOrNull { it.medianMs != null }
+            Text(
+                text = if (best != null) {
+                    "Fastest edge right now: " + best.endpoint.name + " — " +
+                        fmt0(best.medianMs ?: 0.0) + " ms"
+                } else {
+                    "No edge answered. Line dead, or everything is blocked right now."
+                },
+                style = MaterialTheme.typography.titleLarge,
+                color = if (best != null) SpColors.Good else SpColors.Bad
+            )
+            Text(
+                text = if (state.vpnActive) {
+                    "That knock went through the VPN."
+                } else {
+                    "That knock went direct, no VPN."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = SpColors.TextSecondary
+            )
+            for (r in state.results) {
+                Line(
+                    r.endpoint.name + " (" + r.endpoint.address + ")",
+                    if (r.medianMs == null) "no answer"
+                    else fmt0(r.medianMs ?: 0.0) + " ms"
+                )
+            }
+        }
+    }
+
+    val msg = state.message
+    if (msg != null) {
+        Text(msg, style = MaterialTheme.typography.bodySmall, color = SpColors.Warn)
+    }
+
+    if (state.running) {
+        OutlinedButton(
+            onClick = onCancel,
+            shape = CutCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text("Stop knocking") }
+    } else {
+        Button(
+            onClick = onStart,
+            enabled = canStart,
+            shape = CutCornerShape(12.dp),
+            colors = accentButton(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) { Text(if (state.results.isEmpty()) "Knock on tunnel edges" else "Knock edges again") }
+    }
+
+    Text(
+        text = "Honest bit: this app has no tunnel server yet, so Smart VPN " +
+            "cannot switch on today — anyone who tells you otherwise is lying. " +
+            "A real tunnel needs a server at the other end. Until that exists, " +
+            "keep 1.1.1.1 on for JAV, and use this knock to see which " +
+            "provider edge answers fastest from your line. Edge time is route " +
+            "quality, not a promise of VPN speed, and nobody can promise " +
+            "zero buffering.",
         style = MaterialTheme.typography.bodySmall,
         color = SpColors.TextSecondary
     )

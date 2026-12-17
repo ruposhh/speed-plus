@@ -14,6 +14,8 @@ import com.speedplus.app.core.modes.JavResult
 import com.speedplus.app.core.modes.JavRun
 import com.speedplus.app.core.modes.LivePinger
 import com.speedplus.app.core.modes.Readiness
+import com.speedplus.app.core.modes.SmartVpn
+import com.speedplus.app.core.modes.VpnEndpointResult
 import com.speedplus.app.core.modes.StableService
 import com.speedplus.app.core.modes.StableUi
 import com.speedplus.app.core.modes.StreamMath
@@ -80,6 +82,16 @@ data class JavUi(
     val message: String? = null
 )
 
+/** State of the Smart VPN edge knock. */
+data class VpnUi(
+    val running: Boolean = false,
+    val doneCount: Int = 0,
+    val totalCount: Int = SmartVpn.candidates.size,
+    val results: List<VpnEndpointResult> = emptyList(),
+    val vpnActive: Boolean = false,
+    val message: String? = null
+)
+
 class ModesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** null means the first reading has not arrived yet. */
@@ -105,22 +117,28 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
      *  screen (or the app) does not kill it; only its Stop button does. */
     val stable: StateFlow<StableUi> = StableService.state
 
+    private val _vpn = MutableStateFlow(VpnUi())
+    val vpn: StateFlow<VpnUi> = _vpn.asStateFlow()
+
     private val _target = MutableStateFlow(StreamTargets.UHD)
     val target: StateFlow<StreamTarget> = _target.asStateFlow()
 
     private var gamingJob: Job? = null
     private var streamJob: Job? = null
     private var javJob: Job? = null
+    private var vpnJob: Job? = null
 
     fun isGamingRunning(): Boolean = gamingJob?.isActive == true
     fun isStreamRunning(): Boolean = streamJob?.isActive == true
     fun isJavRunning(): Boolean = javJob?.isActive == true
+    fun isVpnRunning(): Boolean = vpnJob?.isActive == true
 
     /** Stops every running test. Called when the person leaves the screen or the app. */
     fun stopAll() {
         gamingJob?.cancel()
         streamJob?.cancel()
         javJob?.cancel()
+        vpnJob?.cancel()
     }
 
     fun stopGaming() {
@@ -136,6 +154,56 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
         // so a fresh run can never overlap a dying one.
         _jav.update { it.copy(message = "Stopping the knocking...") }
         javJob?.cancel()
+    }
+
+    fun cancelVpn() {
+        // Socket connects are bounded by a 2.5 s timeout; the UI flips off
+        // when they die, so a fresh run can never overlap a dying one.
+        _vpn.update { it.copy(message = "Stopping the knocking...") }
+        vpnJob?.cancel()
+    }
+
+    fun startVpnCheck() {
+        if (isVpnRunning() || isGamingRunning() || isStreamRunning() || isJavRunning()) return
+        val begin = network.value
+        if (begin == null || !begin.connected) {
+            _vpn.update { it.copy(message = "No internet, mate. Connect first, then knock.") }
+            return
+        }
+        _vpn.value = VpnUi(running = true, vpnActive = begin.vpnActive)
+        vpnJob = viewModelScope.launch {
+            try {
+                val results = SmartVpn.checkEdges { done, total ->
+                    _vpn.update { it.copy(doneCount = done, totalCount = total) }
+                }
+                val now = network.value
+                if (now == null || !now.connected ||
+                    now.transport != begin.transport || now.vpnActive != begin.vpnActive
+                ) {
+                    _vpn.value = VpnUi(
+                        running = false,
+                        message = "Network or VPN changed mid-check, so that run " +
+                            "was binned. Run it again clean."
+                    )
+                    return@launch
+                }
+                _vpn.value = VpnUi(
+                    running = false,
+                    doneCount = results.size,
+                    totalCount = results.size,
+                    results = results,
+                    vpnActive = begin.vpnActive
+                )
+            } catch (e: CancellationException) {
+                _vpn.update { it.copy(running = false) }
+                throw e
+            } catch (e: Exception) {
+                _vpn.update {
+                    it.copy(running = false,
+                        message = "The edge knock flopped. Give it another go.")
+                }
+            }
+        }
     }
 
     fun startStable() = StableService.start(getApplication())
@@ -163,7 +231,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // ----------------------------------------------------------------- gaming
 
     fun startGaming() {
-        if (isGamingRunning() || isStreamRunning() || isJavRunning()) return
+        if (isGamingRunning() || isStreamRunning() || isJavRunning() || isVpnRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _gaming.update { it.copy(message = "No internet connection to test.") }
@@ -271,7 +339,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // -------------------------------------------------------------- streaming
 
     fun startStream() {
-        if (isStreamRunning() || isGamingRunning() || isJavRunning()) return
+        if (isStreamRunning() || isGamingRunning() || isJavRunning() || isVpnRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _stream.value = StreamUi.Error("No internet connection to test.")
@@ -337,7 +405,7 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
     // -------------------------------------------------------------------- jav
 
     fun startJav() {
-        if (isJavRunning() || isGamingRunning() || isStreamRunning()) return
+        if (isJavRunning() || isGamingRunning() || isStreamRunning() || isVpnRunning()) return
         val begin = network.value
         if (begin == null || !begin.connected) {
             _jav.update { it.copy(message = "No internet, mate. Connect first, then knock.") }
