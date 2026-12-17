@@ -177,49 +177,61 @@ fun ModesScreen(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Choice(
-                label = "Gaming",
-                selected = tab == 0,
-                enabled = !anyRunning,
-                onClick = { tab = 0 },
-                modifier = Modifier.weight(1f)
-            )
-            Choice(
-                label = "Streaming",
-                selected = tab == 1,
-                enabled = !anyRunning,
-                onClick = { tab = 1 },
-                modifier = Modifier.weight(1f)
-            )
-            Choice(
-                label = "JAV",
-                selected = tab == 2,
-                enabled = !anyRunning,
-                onClick = { tab = 2 },
-                modifier = Modifier.weight(1f)
-            )
-            Choice(
-                label = "Stable",
-                selected = tab == 3,
-                enabled = !anyRunning,
-                onClick = { tab = 3 },
-                modifier = Modifier.weight(1f)
-            )
-            Choice(
-                label = "VPN",
-                selected = tab == 4,
-                enabled = !anyRunning,
-                onClick = { tab = 4 },
-                modifier = Modifier.weight(1f)
-            )
-            Choice(
-                label = "Bond",
-                selected = tab == 5,
-                enabled = !anyRunning,
-                onClick = { tab = 5 },
-                modifier = Modifier.weight(1f)
-            )
+        // Six tabs in two rows of three: every label stays on one line,
+        // nothing is squeezed or hidden behind a sideways scroll.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(
+                    label = "Gaming",
+                    selected = tab == 0,
+                    enabled = !anyRunning,
+                    onClick = { tab = 0 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Choice(
+                    label = "Streaming",
+                    selected = tab == 1,
+                    enabled = !anyRunning,
+                    onClick = { tab = 1 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Choice(
+                    label = "JAV",
+                    selected = tab == 2,
+                    enabled = !anyRunning,
+                    onClick = { tab = 2 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(
+                    label = "Stable",
+                    selected = tab == 3,
+                    enabled = !anyRunning,
+                    onClick = { tab = 3 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Choice(
+                    label = "VPN",
+                    selected = tab == 4,
+                    enabled = !anyRunning,
+                    onClick = { tab = 4 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Choice(
+                    label = "Bond",
+                    selected = tab == 5,
+                    enabled = !anyRunning,
+                    onClick = { tab = 5 },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         if (tab == 0) {
@@ -1103,7 +1115,8 @@ private fun Choice(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false
 ) {
     if (selected) {
         Button(
@@ -1113,7 +1126,7 @@ private fun Choice(
             colors = accentButton(),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier
-        ) { Text(label) }
+        ) { Text(label, maxLines = if (singleLine) 1 else Int.MAX_VALUE) }
     } else {
         OutlinedButton(
             onClick = onClick,
@@ -1121,7 +1134,7 @@ private fun Choice(
             shape = CutCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier
-        ) { Text(label) }
+        ) { Text(label, maxLines = if (singleLine) 1 else Int.MAX_VALUE) }
     }
 }
 
