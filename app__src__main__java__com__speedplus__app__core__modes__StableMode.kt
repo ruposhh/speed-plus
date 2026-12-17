@@ -159,7 +159,9 @@ class StableService : Service() {
     }
 
     override fun onDestroy() {
-        keeperJob?.cancel()
+        // Same cleanup as Stop, so a system destroy cannot leave the UI
+        // claiming ON with the Wi-Fi lock / SIM callback still held.
+        stopEverything()
         scope.cancel()
         super.onDestroy()
     }
@@ -219,6 +221,9 @@ class StableService : Service() {
             }
 
             override fun onUnavailable() {
+                // Clear the handle so the next toggle can ask again instead
+                // of being stuck on "asking Android..." forever.
+                simCallback = null
                 _state.update {
                     it.copy(
                         simReady = false,

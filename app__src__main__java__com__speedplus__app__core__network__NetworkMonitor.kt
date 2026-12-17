@@ -22,6 +22,7 @@ class NetworkMonitor(context: Context) {
         .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     val snapshots: Flow<NetworkSnapshot> = callbackFlow {
+        var current: Network? = null
         var caps: NetworkCapabilities? = null
         var props: LinkProperties? = null
 
@@ -32,6 +33,7 @@ class NetworkMonitor(context: Context) {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                current = network
                 caps = null
                 props = null
             }
@@ -40,6 +42,7 @@ class NetworkMonitor(context: Context) {
                 network: Network,
                 networkCapabilities: NetworkCapabilities
             ) {
+                if (network != current) return
                 caps = networkCapabilities
                 publish()
             }
@@ -48,11 +51,15 @@ class NetworkMonitor(context: Context) {
                 network: Network,
                 linkProperties: LinkProperties
             ) {
+                if (network != current) return
                 props = linkProperties
                 publish()
             }
 
             override fun onLost(network: Network) {
+                // A late onLost for the OLD network must not wipe the new one.
+                if (network != current) return
+                current = null
                 caps = null
                 props = null
                 trySend(NetworkSnapshot.Disconnected)

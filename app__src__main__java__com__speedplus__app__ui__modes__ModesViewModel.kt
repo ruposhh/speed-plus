@@ -297,7 +297,8 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                     val watcher = launch {
                         network.collect { now ->
                             if (now != null &&
-                                (!now.connected || now.transport != begin.transport)
+                                (!now.connected || now.transport != begin.transport ||
+                                    now.vpnActive != begin.vpnActive)
                             ) {
                                 interrupted = true
                                 work.cancel()
@@ -405,7 +406,8 @@ class ModesViewModel(app: Application) : AndroidViewModel(app) {
                     val watcher = launch {
                         network.collect { now ->
                             if (now != null &&
-                                (!now.connected || now.transport != begin.transport)
+                                (!now.connected || now.transport != begin.transport ||
+                                    now.vpnActive != begin.vpnActive)
                             ) {
                                 interrupted = true
                                 work.cancel()

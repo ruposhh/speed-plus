@@ -93,6 +93,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<OptUiState> = _state.asStateFlow()
 
     private var job: Job? = null
+    private var generation = 0
 
     /** Same size for the before and the after run, so they are comparable. */
     private val preset = SpeedPreset.LIGHT
@@ -144,6 +145,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        val gen = generation
         job = viewModelScope.launch {
             _state.value = OptUiState.Measuring(RunKind.VERIFY, "Starting")
             try {
@@ -169,10 +171,15 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
             } catch (e: CancellationException) {
-                _state.value = report.copy(notice = "The check was cancelled.")
+                // Reset during verify must not resurrect the old report.
+                if (gen == generation) {
+                    _state.value = report.copy(notice = "The check was cancelled.")
+                }
                 throw e
             } catch (e: Exception) {
-                _state.value = report.copy(notice = messageFor(e))
+                if (gen == generation) {
+                    _state.value = report.copy(notice = messageFor(e))
+                }
             }
         }
     }
@@ -187,6 +194,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reset() {
+        generation++
         job?.cancel()
         _state.value = OptUiState.Idle
     }
@@ -256,7 +264,7 @@ class OptimizeViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         say("comparing DNS servers")
-        val rows = DnsBenchmark().run(begin.dnsServers) { done, total, label, _ ->
+        val rows = DnsBenchmark().run(begin.dnsServers, begin.privateDnsHost) { done, total, label, _ ->
             say("DNS $done of $total ($label)")
         }
 

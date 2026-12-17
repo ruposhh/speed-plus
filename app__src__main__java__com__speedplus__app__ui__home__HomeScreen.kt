@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.speedplus.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,7 +57,11 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel()
 ) {
     val snapshot by viewModel.network.collectAsStateWithLifecycle()
+    // Leaving the tab stops the test, so two tabs never saturate
+    // the same line and corrupt each other's numbers.
+    DisposableEffect(Unit) { onDispose { viewModel.cancelMeasurement() } }
     val latencyState = viewModel.latency.collectAsStateWithLifecycle().value
+    val lastSpeed = viewModel.lastSpeed.collectAsStateWithLifecycle().value
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     val result: LatencyResult? = (latencyState as? LatencyUiState.Done)?.result
@@ -86,8 +91,16 @@ fun HomeScreen(
         }
 
         Row(Modifier.fillMaxWidth()) {
-            Metric("DOWNLOAD", "--", "Mbps", big = true, modifier = Modifier.weight(1f))
-            Metric("UPLOAD", "--", "Mbps", big = true, modifier = Modifier.weight(1f))
+            Metric(
+                "DOWNLOAD",
+                lastSpeed?.downMbps?.let { fmt(it, 1) } ?: "--",
+                "Mbps", big = true, modifier = Modifier.weight(1f)
+            )
+            Metric(
+                "UPLOAD",
+                lastSpeed?.upMbps?.let { fmt(it, 1) } ?: "--",
+                "Mbps", big = true, modifier = Modifier.weight(1f)
+            )
         }
 
         HorizontalDivider(color = SpColors.Outline)
@@ -122,22 +135,6 @@ fun HomeScreen(
             onCancel = viewModel::cancelMeasurement
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .background(SpColors.Surface, CutCornerShape(12.dp))
-            .border(1.dp, SpColors.Outline, CutCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Run one real test and the live chart shows up here",
-                style = MaterialTheme.typography.bodySmall,
-                color = SpColors.TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
 
         Column(
             modifier = Modifier.fillMaxWidth(),

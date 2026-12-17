@@ -90,11 +90,25 @@ class DnsBenchmark(
 
     suspend fun run(
         systemServers: List<String>,
+        privateDnsHost: String? = null,
         onProgress: (done: Int, total: Int, label: String, rows: List<DnsRowResult>) -> Unit
     ): List<DnsRowResult> = withContext(Dispatchers.IO) {
         val plans = ArrayList<Plan>()
         for (ip in systemServers.filter { isIpv4(it) }.take(2)) {
             plans.add(Plan("Network DNS", null, DnsTransport.UDP, ip, null) { UdpSession(ip, UDP_TIMEOUT_MS) })
+        }
+        // Measure the person's own Private DNS too (e.g. dns.adguard.com),
+        // otherwise it can never be the baseline and advice is always
+        // "no baseline" for anyone not on Cloudflare/Google/Quad9.
+        val ownHost = privateDnsHost?.trim()?.lowercase()
+        if (!ownHost.isNullOrEmpty() &&
+            PROVIDERS.none { it.dotHost.equals(ownHost, ignoreCase = true) }
+        ) {
+            plans.add(
+                Plan("Your Private DNS", "private", DnsTransport.DOT, ownHost, ownHost) {
+                    DotSession(ownHost, ownHost, TCP_TIMEOUT_MS)
+                }
+            )
         }
         for (p in PROVIDERS) {
             plans.add(Plan(p.name, p.id, DnsTransport.UDP, p.ip, null) { UdpSession(p.ip, UDP_TIMEOUT_MS) })

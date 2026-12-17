@@ -62,7 +62,7 @@ class DnsViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val rows = coroutineScope {
                     val work = async {
-                        DnsBenchmark().run(begin.dnsServers) { done, total, label, soFar ->
+                        DnsBenchmark().run(begin.dnsServers, begin.privateDnsHost) { done, total, label, soFar ->
                             _state.value = DnsUiState.Running(done, total, label, soFar)
                         }
                     }

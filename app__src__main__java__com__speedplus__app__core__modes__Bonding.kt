@@ -69,12 +69,21 @@ object Bonding {
             coroutineScope {
                 val wifiReq = async { requestLeg(cm, NetworkCapabilities.TRANSPORT_WIFI) }
                 val simReq = async { requestLeg(cm, NetworkCapabilities.TRANSPORT_CELLULAR) }
-                val wifi = wifiReq.await()
-                val sim = simReq.await()
+                var wifi: Pair<Network, ConnectivityManager.NetworkCallback>? = null
+                var sim: Pair<Network, ConnectivityManager.NetworkCallback>? = null
                 try {
+                    wifi = wifiReq.await()
+                    sim = simReq.await()
+                    onPhase("Knocking on both lines...")
+                    val wifiNet = wifi?.first
+                    val simNet = sim?.first
+                    val wifiLat = async { wifiNet?.let { latencyMedian(it) } }
+                    val simLat = async { simNet?.let { latencyMedian(it) } }
+                    val wLat = wifiLat.await()
+                    val sLat = simLat.await()
                     onPhase("Measuring both lines at the same time...")
-                    val wifiLeg = async { measure("Wi-Fi", wifi) }
-                    val simLeg = async { measure("SIM", sim) }
+                    val wifiLeg = async { measure("Wi-Fi", wifi, wLat) }
+                    val simLeg = async { measure("SIM", sim, sLat) }
                     val w = wifiLeg.await()
                     val s = simLeg.await()
                     val combined = if (w.mbps != null && s.mbps != null) {
@@ -129,14 +138,14 @@ object Bonding {
 
     private fun measure(
         name: String,
-        leg: Pair<Network, ConnectivityManager.NetworkCallback>?
+        leg: Pair<Network, ConnectivityManager.NetworkCallback>?,
+        latency: Double?
     ): BondLeg {
         if (leg == null) {
             return BondLeg(name, up = false, latencyMs = null, mbps = null, bytes = 0L,
                 error = "did not come up")
         }
         val network = leg.first
-        val latency = latencyMedian(network)
         var bytes = 0L
         var mbps: Double? = null
         var error: String? = null

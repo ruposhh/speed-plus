@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.speedplus.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,9 @@ fun DnsScreen(
     viewModel: DnsViewModel = viewModel()
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value
+    // Leaving the tab stops the test, so two tabs never saturate
+    // the same line and corrupt each other's numbers.
+    DisposableEffect(Unit) { onDispose { viewModel.cancel() } }
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
 
     val running = state is DnsUiState.Running
@@ -131,7 +135,7 @@ fun DnsScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "About 40 tiny DNS queries, well under 100 KB of data. " +
+                text = "About 100 tiny DNS queries, well under 100 KB of data. " +
                     "DNS speed is not download speed: it only affects how fast a " +
                     "connection starts. Popular domains are usually cached by resolvers, " +
                     "so this shows how close and quick each resolver is.",
@@ -261,7 +265,11 @@ private fun ResultsList(rows: List<DnsRowResult>) {
         DnsTransport.values().forEach { transport ->
             val group = rows
                 .filter { it.transport == transport }
-                .sortedBy { it.medianMs ?: Double.MAX_VALUE }
+                // Reliable rows first: a 1-of-8 fluke must not top the list.
+                .sortedWith(
+                    compareBy<DnsRowResult> { if (it.stats.received >= 5) 0 else 1 }
+                        .thenBy { it.medianMs ?: Double.MAX_VALUE }
+                )
             if (group.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(

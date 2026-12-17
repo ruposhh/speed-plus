@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import com.speedplus.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,9 @@ fun SpeedScreen(
     viewModel: SpeedViewModel = viewModel()
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value
+    // Leaving the tab stops the test, so two tabs never saturate
+    // the same line and corrupt each other's numbers.
+    DisposableEffect(Unit) { onDispose { viewModel.cancel() } }
     val snapshot = viewModel.network.collectAsStateWithLifecycle().value
     val preset = viewModel.preset.collectAsStateWithLifecycle().value
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -321,7 +325,7 @@ private fun BloatLine(r: SpeedResult) {
     val ms = r.bloatMs
     if (grade == null || ms == null) {
         Text(
-            text = "Latency under load could not be measured well enough to judge bufferbloat.",
+            text = "Could not measure latency under load well enough to judge bufferbloat, sorry.",
             style = MaterialTheme.typography.bodySmall,
             color = SpColors.TextSecondary
         )

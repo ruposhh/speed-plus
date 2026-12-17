@@ -42,6 +42,8 @@ data class JavResult(
 ) {
     val answered: Boolean get() = code != null
     val blocked: Boolean get() = code == 403 || code == 429 || code == 503
+    /** Only a real page counts as usable; error pages (401/404/451/5xx) do not. */
+    val usable: Boolean get() = code != null && code in 200..399 && !blocked
 }
 
 data class JavRun(
@@ -56,14 +58,14 @@ data class JavRun(
         get() = results.sortedWith(
             compareBy<JavResult> {
                 when {
-                    it.answered && !it.blocked -> 0
+                    it.usable -> 0
                     it.answered -> 1
                     else -> 2
                 }
             }.thenBy { it.ttfbMs ?: Double.MAX_VALUE }
         )
 
-    val fastest: JavResult? get() = ranked.firstOrNull { it.answered && !it.blocked }
+    val fastest: JavResult? get() = ranked.firstOrNull { it.usable }
         ?: ranked.firstOrNull { it.answered }
 }
 

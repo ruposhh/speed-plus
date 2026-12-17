@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.speedplus.app.core.network.LatencyProbe
+import com.speedplus.app.data.HistoryRecord
+import com.speedplus.app.data.HistoryStore
 import com.speedplus.app.core.network.LatencyResult
 import com.speedplus.app.core.network.NetworkMonitor
 import com.speedplus.app.core.network.NetworkSnapshot
@@ -34,6 +36,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             SharingStarted.WhileSubscribed(5_000),
             null
         )
+
+    /** Last finished speed test from history, so Home shows real numbers. */
+    private val _lastSpeed = MutableStateFlow<HistoryRecord?>(null)
+    val lastSpeed: StateFlow<HistoryRecord?> = _lastSpeed.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _lastSpeed.value = HistoryStore.get(app).all()
+                .firstOrNull { it.kind == "speed" && it.downMbps != null }
+        }
+    }
 
     private val _latency = MutableStateFlow<LatencyUiState>(LatencyUiState.Idle)
     val latency: StateFlow<LatencyUiState> = _latency.asStateFlow()
@@ -89,6 +102,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     _latency.value = LatencyUiState.Idle
                     throw e
                 }
+            } catch (e: Exception) {
+                _latency.value = LatencyUiState.Error(
+                    "That check flopped. Give it another go."
+                )
             }
         }
     }

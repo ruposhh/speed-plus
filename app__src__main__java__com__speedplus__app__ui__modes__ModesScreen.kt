@@ -72,6 +72,7 @@ fun ModesScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     var bondConfirm by rememberSaveable { mutableStateOf(false) }
+    var javConfirm by rememberSaveable { mutableStateOf(false) }
 
     // No test keeps running when the person leaves this tab or the app.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.stopAll() }
@@ -104,6 +105,30 @@ fun ModesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (javConfirm) {
+        AlertDialog(
+            onDismissRequest = { javConfirm = false },
+            containerColor = SpColors.Surface,
+            title = { Text("VPN is OFF — really knock?") },
+            text = {
+                Text(
+                    "Without VPN your ISP can see every JAV hostname this " +
+                        "knock touches. Turn 1.1.1.1 on first if you want to " +
+                        "stay hidden. Knock anyway?"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    javConfirm = false
+                    viewModel.startJav()
+                }) { Text("Knock anyway") }
+            },
+            dismissButton = {
+                TextButton(onClick = { javConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -219,7 +244,12 @@ fun ModesScreen(
                 state = jav,
                 vpnActive = snapshot?.vpnActive == true,
                 canStart = connected && !gamingRunning && !streamRunning,
-                onStart = viewModel::startJav,
+                onStart = {
+                    // Privacy rule: knocking with VPN off shows the ISP the
+                    // JAV hostnames, so it needs an explicit yes first.
+                    if (snapshot?.vpnActive == true) viewModel.startJav()
+                    else javConfirm = true
+                },
                 onCancel = viewModel::cancelJav
             )
         } else if (tab == 3) {
@@ -288,7 +318,11 @@ private fun BondSection(
                     "Both lines together pulled " + fmt1(combined) +
                         " Mbps in that test"
                 } else {
-                    "Only one line really pulled. No combined number to brag about."
+                    if (!result.wifi.up && !result.sim.up) {
+                        "Neither line came up. No number to brag about."
+                    } else {
+                        "Only one line really pulled. No combined number to brag about."
+                    }
                 },
                 style = MaterialTheme.typography.titleLarge,
                 color = if (combined != null) SpColors.Good else SpColors.Warn
@@ -332,7 +366,7 @@ private fun BondSection(
             "today: proof both lines can stay up together, each line's " +
             "real speed, and a SIM that is already warm if Wi-Fi dies. " +
             "The test touches only the speed-test server, never a JAV " +
-            "site — JAV stays on the VPN, always, so your ISP sees nothing.",
+            "site — JAV stays on the VPN, always, so your ISP cannot see which sites you touch.",
         style = MaterialTheme.typography.bodySmall,
         color = SpColors.TextSecondary
     )
@@ -678,7 +712,8 @@ private fun JavSection(
                     "Nobody answered. Line dead, or everything is blocked right now."
                 },
                 style = MaterialTheme.typography.titleLarge,
-                color = if (fastest != null) SpColors.Good else SpColors.Bad
+                color = if (fastest != null && !fastest.blocked) SpColors.Good
+                    else if (fastest != null) SpColors.Warn else SpColors.Bad
             )
             Text(
                 text = if (run.vpnActive) {

@@ -195,7 +195,7 @@ private fun MainSettings(
             Text(
                 "Smart VPN in Modes is groundwork only — no tunnel server yet, so it " +
             "cannot switch on today. Android allows only one active VPN at a time, " +
-            "so keep 1.1.1.1 on for JAV and your ISP sees nothing. If a VPN or WARP " +
+            "so keep 1.1.1.1 on for JAV and your ISP cannot see which sites you touch. If a VPN or WARP " +
             "is on, the numbers here show the path through it, and Private DNS may " +
             "not apply. WARP does not always make a connection faster, by the way.",
                 style = MaterialTheme.typography.bodySmall,
@@ -220,9 +220,10 @@ private fun MainSettings(
             Text(
                 "Internet permission: to run the tests.\n" +
                     "Network state permission: to see whether you are on Wi-Fi or mobile data.\n\n" +
-                    "No account, no tracking, no ads. DNS names you visit are never logged. " +
-                    "Tests talk to Cloudflare's public test servers. History stays on this phone " +
-                    "and you can delete it any time.",
+                    "No account, no tracking, no ads. Tests talk to public test " +
+            "servers (Cloudflare, plus OVH/Vultr fallbacks, Google/Quad9 DNS, " +
+            "or your own custom server) and, in Modes, knock on your JAV " +
+            "sites. History stays on this phone and you can delete it any time.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpColors.TextSecondary
             )
